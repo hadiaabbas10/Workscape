@@ -1,0 +1,38 @@
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--off-white);
+  font: 400 1.22rem/1 var(--pixel-type);
+  letter-spacing: -0.075em;
+  white-space: nowrap;
+}
+
+.mark {
+  display: block;
+  width: 24px;
+  height: 24px;
+  background: var(--amber);
+  clip-path: polygon(
+    0 0,
+    25% 0,
+    25% 58%,
+    42% 58%,
+    42% 29%,
+    58% 29%,
+    58% 58%,
+    75% 58%,
+    75% 0,
+    100% 0,
+    100% 75%,
+    75% 75%,
+    75% 100%,
+    58% 100%,
+    58% 75%,
+    42% 75%,
+    42% 100%,
+    25% 100%,
+    25% 75%,
+    0 75%
+  );
+}

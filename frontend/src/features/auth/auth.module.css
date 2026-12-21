@@ -1,0 +1,265 @@
+.frame {
+  width: min(1540px, 100%);
+  min-height: 100svh;
+  margin: 0 auto;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: 0 clamp(18px, 3vw, 52px) clamp(18px, 3vw, 42px);
+}
+
+.top {
+  min-height: 78px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand {
+  text-decoration: none;
+}
+.switchLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--off-white);
+  text-decoration: none;
+  font-size: 0.87rem;
+  font-weight: 600;
+}
+
+.switchLink:hover {
+  color: var(--amber);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  min-height: 680px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  container-type: size;
+  background: #172336;
+}
+
+.scene {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: max(100cqw, 80.03cqh);
+  aspect-ratio: 1122 / 1402;
+}
+
+.heroImage {
+  object-fit: fill;
+}
+
+.monitor,
+.windows {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: office-light 8s step-end infinite;
+}
+
+.monitor {
+  clip-path: polygon(28.6% 47.6%, 37.3% 47.8%, 36.4% 53.2%, 27.5% 53%);
+  backdrop-filter: brightness(1.24) saturate(1.18);
+}
+
+.windows {
+  clip-path: polygon(33.4% 21.9%, 35% 21.7%, 35.1% 23.6%, 33.4% 23.8%);
+  backdrop-filter: brightness(0.6);
+  animation-delay: -3s;
+}
+
+@keyframes office-light {
+  0%,
+  35%,
+  52%,
+  86% {
+    opacity: 0;
+  }
+  31%,
+  49%,
+  62% {
+    opacity: 1;
+  }
+}
+
+.formPosition {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  padding: clamp(28px, 4vw, 62px);
+  border-left: 1px solid var(--border);
+}
+
+.formInner {
+  width: min(100%, 405px);
+}
+
+.title {
+  font: 400 clamp(1.85rem, 3.45vw, 3.3rem)/1.06 var(--pixel-type);
+  letter-spacing: -0.105em;
+  margin: 0 0 28px;
+}
+.title span {
+  color: var(--amber);
+}
+
+.form {
+  display: grid;
+  gap: 14px;
+}
+
+.fieldsTwo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.field {
+  min-width: 0;
+}
+.field label {
+  font-size: 0.83rem;
+  font-weight: 650;
+  margin-bottom: 6px;
+}
+
+.input {
+  min-height: 44px;
+  font-size: 0.9rem;
+}
+.input[aria-invalid="true"] {
+  border-color: var(--coral);
+}
+.input::placeholder {
+  color: #a1abbb;
+}
+.inputWrap {
+  position: relative;
+}
+.hasAction {
+  padding-right: 45px;
+}
+.inputAction {
+  position: absolute;
+  right: 5px;
+  inset-block: 5px;
+  width: 37px;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  border-radius: 3px;
+}
+.inputAction:hover {
+  color: var(--off-white);
+  background: var(--border);
+}
+
+.fieldError,
+.hint {
+  display: block;
+  margin-top: 5px;
+  font-size: 0.78rem;
+}
+.fieldError {
+  color: var(--coral);
+}
+.hint {
+  color: var(--muted);
+}
+.error,
+.notice {
+  margin: 0;
+  padding: 8px 11px;
+  font-size: 0.86rem;
+  border-left: 2px solid currentColor;
+  background: var(--field);
+}
+.error {
+  color: var(--coral);
+}
+.notice {
+  color: var(--cool);
+}
+
+.submit {
+  min-height: 49px;
+  padding: 10px 15px;
+  margin-top: 3px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  color: #1b1307;
+  background: var(--amber);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-weight: 750;
+}
+.submit:hover:not(:disabled) {
+  background: var(--amber-hover);
+}
+.submit:disabled {
+  opacity: 0.65;
+}
+
+@media (max-width: 760px) {
+  .frame {
+    padding: 0 14px 20px;
+    grid-template-rows: auto auto;
+    align-content: start;
+  }
+  .top {
+    min-height: 62px;
+  }
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .hero {
+    height: clamp(160px, 51vw, 280px);
+  }
+  .formPosition {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    padding: 24px 17px 26px;
+  }
+  .title {
+    margin-bottom: 20px;
+  }
+  .input {
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 350px) {
+  .fieldsTwo {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .monitor,
+  .windows {
+    animation: none;
+    opacity: 0;
+  }
+}

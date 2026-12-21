@@ -1,0 +1,31 @@
+{
+  "name": "workscape-web",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@dnd-kit/core": "6.3.1",
+    "@dnd-kit/utilities": "3.2.2",
+    "bootstrap": "^5.3",
+    "lucide-react": "^0.577.0",
+    "next": "^16",
+    "phaser": "3.90.0",
+    "react": "^19.2",
+    "react-dom": "^19.2",
+    "recharts": "3.8.0",
+    "socket.io-client": "4.8.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "^16",
+    "prettier": "^3",
+    "typescript": "~5.9"
+  }
+}

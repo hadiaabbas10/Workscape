@@ -1,0 +1,25 @@
+[
+  {
+    "username": "hadia",
+    "name": "Hadia Abbas",
+    "skills": ["React", "Next.js"]
+  },
+  { "username": "ali", "name": "Ali Haider", "skills": ["PostgreSQL", "SQL"] },
+  { "username": "fatima", "name": "Fatima", "skills": ["CSS", "Design"] },
+  {
+    "username": "shahmir",
+    "name": "Shahmir",
+    "skills": ["Node.js", "REST APIs"]
+  },
+  {
+    "username": "abdullah",
+    "name": "Abdullah",
+    "skills": ["NestJS", "TypeORM"]
+  },
+  {
+    "username": "nauman_zafar",
+    "name": "Nauman Zafar",
+    "skills": ["Planning"],
+    "administrator": true
+  }
+]

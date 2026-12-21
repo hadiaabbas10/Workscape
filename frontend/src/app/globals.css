@@ -1,0 +1,83 @@
+@import "bootstrap/dist/css/bootstrap.min.css";
+
+@font-face {
+  font-family: "Silkscreen";
+  src: url("/fonts/Silkscreen-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root,
+[data-bs-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #101218;
+  --surface: #171b24;
+  --field: #1d222d;
+  --border: #343c4a;
+  --off-white: #f5f0e7;
+  --muted: #abb5c5;
+  --amber: #ffc263;
+  --amber-hover: #ffd38d;
+  --coral: #ff9b90;
+  --cool: #9ed7e8;
+  --radius: 5px;
+  --pixel-type: "Silkscreen", ui-monospace, monospace;
+  --bs-body-font-family: "Segoe UI", system-ui, sans-serif;
+  --bs-body-color: var(--off-white);
+  --bs-body-bg: var(--canvas);
+  --bs-emphasis-color: var(--off-white);
+  --bs-secondary-color: var(--muted);
+  --bs-secondary-bg: var(--field);
+  --bs-tertiary-bg: var(--surface);
+  --bs-border-color: var(--border);
+  --bs-link-color: var(--amber);
+  --bs-link-color-rgb: 255, 194, 99;
+  --bs-link-hover-color-rgb: 255, 211, 141;
+  --bs-border-radius: var(--radius);
+  --bs-border-radius-sm: var(--radius);
+}
+
+body {
+  min-height: 100vh;
+}
+a {
+  text-underline-offset: 0.22em;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--cool);
+  outline-offset: 3px;
+}
+
+.form-control,
+.form-select {
+  background-color: var(--field);
+  color: var(--off-white);
+  border-color: var(--border);
+}
+
+.form-control:focus,
+.form-select:focus {
+  background-color: var(--field);
+  color: var(--off-white);
+  border-color: var(--cool);
+  box-shadow: none;
+}
+
+.form-check-input:checked {
+  background-color: var(--amber);
+  border-color: var(--amber);
+}
+.form-check-input:focus {
+  box-shadow: none;
+  border-color: var(--cool);
+}
+::selection {
+  color: var(--canvas);
+  background-color: var(--amber);
+}

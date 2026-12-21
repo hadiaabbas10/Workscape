@@ -1,0 +1,128 @@
+.dialog {
+  color: var(--off-white);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--amber);
+  border-radius: var(--radius);
+  width: min(27rem, calc(100% - 1.4rem));
+  padding: 1rem;
+}
+.dialog::backdrop {
+  background: #05070cb5;
+}
+.dialog header,
+.dialog footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+.dialog footer {
+  justify-content: flex-start;
+  margin-top: 0.9rem;
+}
+.dialog h2 {
+  font: 1rem var(--pixel-type);
+  color: var(--amber);
+  margin: 0;
+}
+.dialog p {
+  font-size: 0.88rem;
+  margin: 0.85rem 0;
+  color: var(--muted);
+}
+.dialog button {
+  color: var(--off-white);
+  border: 1px solid var(--border);
+  background: var(--field);
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--radius);
+}
+.dialog button:not(:disabled):hover {
+  border-color: var(--amber);
+}
+.dialog button:disabled {
+  opacity: 0.8;
+}
+.dialog .error {
+  color: var(--coral);
+}
+.memory,
+.garden,
+.table {
+  display: grid;
+  gap: 0.42rem;
+  margin: 0.85rem auto;
+}
+.memory {
+  grid-template-columns: repeat(4, 1fr);
+}
+.garden {
+  grid-template-columns: repeat(5, 1fr);
+}
+.table {
+  grid-template-columns: repeat(3, 1fr);
+  max-width: 17rem;
+}
+.memory button,
+.garden button,
+.table button {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  font: 1.4rem var(--pixel-type);
+  padding: 0;
+}
+.memory button[data-face],
+.table button[data-mark] {
+  color: var(--amber);
+  background: #302638;
+}
+.memory button[data-face="1"],
+.memory button[data-face="3"],
+.table button[data-mark="O"] {
+  color: var(--cool);
+  background: #23313b;
+}
+.garden button {
+  position: relative;
+  background: #302725;
+  border-color: #614737;
+}
+.garden button span {
+  width: 4px;
+  height: 4px;
+  position: absolute;
+  top: 57%;
+  left: 50%;
+  color: #ad7751;
+  background: currentColor;
+  box-shadow:
+    -8px -4px,
+    8px 4px,
+    0 8px;
+}
+.garden button[data-plant="sprout"] span,
+.garden button[data-plant="bloom"] span {
+  color: #8fbd7c;
+  box-shadow:
+    0 -4px,
+    -4px -8px,
+    4px -8px,
+    0 4px,
+    -8px 4px #514135,
+    8px 4px #514135;
+}
+.garden button[data-plant="bloom"] span {
+  box-shadow:
+    0 -4px,
+    -4px -8px,
+    4px -8px,
+    0 -12px var(--coral),
+    0 -16px var(--amber),
+    -4px -16px var(--coral),
+    4px -16px var(--coral),
+    0 -20px var(--coral),
+    0 4px;
+}
