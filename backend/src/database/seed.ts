@@ -49,9 +49,8 @@ async function seed() {
             `Demo identity conflicts with another account: ${username}`,
           );
         }
-        const user =
-          existing ??
-          manager.create(User, { username, email, simulated: true });
+        if (existing) continue;
+        const user = manager.create(User, { username, email, simulated: true });
         user.passwordHash = passwordHash;
         user.skills = await manager.findBy(Skill, { name: In(person.skills) });
         await manager.save(user);
@@ -60,7 +59,7 @@ async function seed() {
           {
             userId: user.id,
             displayName: person.name,
-            ...(existing ? {} : { avatar }),
+            avatar,
           },
           ["userId"],
         );

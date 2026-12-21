@@ -17,6 +17,17 @@
 
 .brand {
   text-decoration: none;
+  animation: brand-in 550ms ease-out both;
+}
+@keyframes brand-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 .switchLink {
   display: inline-flex;
@@ -68,6 +79,49 @@
   inset: 0;
   pointer-events: none;
   animation: office-light 8s step-end infinite;
+}
+
+.cityGlow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 70% 29%, #9ed7e826 0%, transparent 42%),
+    radial-gradient(ellipse at 29% 61%, #ffc26324 0%, transparent 36%);
+  animation: city-glow 9s ease-in-out alternate infinite;
+}
+@keyframes city-glow {
+  from {
+    opacity: 0.28;
+  }
+  to {
+    opacity: 0.92;
+  }
+}
+
+.routeLoader {
+  min-height: 60svh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  color: var(--muted);
+}
+.routeLoader p::before {
+  content: "";
+  display: inline-block;
+  background: var(--amber);
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.5rem;
+  animation: city-glow 0.85s steps(3) alternate infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand,
+  .cityGlow,
+  .routeLoader p::before {
+    animation: none;
+  }
 }
 
 .monitor {

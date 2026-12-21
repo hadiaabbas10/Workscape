@@ -175,7 +175,7 @@ test(
       };
       await json(
         await hadia.call("POST", "/rooms/" + orion.id + "/bookings", input),
-        403,
+        409,
       );
       await json(
         await hadia.call("POST", createPath, { ...input, endAt: startAt }),
@@ -238,7 +238,9 @@ test(
         true,
       );
       assert.equal(
-        app.get(OfficePolicies).canEnter(scope(abdullah), "Management HQ", true),
+        app
+          .get(OfficePolicies)
+          .canEnter(scope(abdullah), "Management HQ", true),
         true,
       );
       assert.equal(
@@ -344,20 +346,67 @@ test(
         200,
       );
       assert.equal(reviewed.reviewerId, admin.me.id);
-      assert.equal(reviewed.status,"done");
-      const comment=await json(await ali.call("POST","/tasks/"+task.id+"/comments",{body:"Review completed on the demo board."}),201);
-      const comments=await json(await admin.call("GET","/tasks/"+task.id+"/comments"),200);
-      assert.ok(comments.some(item=>item.id===comment.id&&item.author==="Ali Haider"));
-      const notify=once(ali.socket,"call:invite");
-      const invite=await hadia.socket.timeout(2000).emitWithAck("call:command",{action:"invite",userId:ali.me.id});
-      assert.equal(invite.ok,true);
-      assert.equal((await notify)[0].id,invite.state.id);
-      assert.equal((await admin.socket.timeout(2000).emitWithAck("call:command",{action:"accept",id:invite.state.id})).ok,false);
-      assert.equal((await admin.socket.timeout(2000).emitWithAck("call:command",{action:"join"})).ok,false);
-      const acknowledged=await ali.socket.timeout(2000).emitWithAck("call:command",{action:"accept",id:invite.state.id});
-      assert.equal(acknowledged.state.participants.length,2);
-      assert.equal((await admin.socket.timeout(2000).emitWithAck("call:signal",{id:invite.state.id,to:ali.me.id,kind:"offer",value:"v=0\r\n"})).ok,false);
-      await ali.socket.timeout(2000).emitWithAck("call:command",{action:"leave"});
+      assert.equal(reviewed.status, "done");
+      const comment = await json(
+        await ali.call("POST", "/tasks/" + task.id + "/comments", {
+          body: "Review completed on the demo board.",
+        }),
+        201,
+      );
+      const comments = await json(
+        await admin.call("GET", "/tasks/" + task.id + "/comments"),
+        200,
+      );
+      assert.ok(
+        comments.some(
+          (item) => item.id === comment.id && item.author === "Ali Haider",
+        ),
+      );
+      const notify = once(ali.socket, "call:invite");
+      const invite = await hadia.socket
+        .timeout(2000)
+        .emitWithAck("call:command", { action: "invite", userId: ali.me.id });
+      assert.equal(invite.ok, true);
+      assert.equal((await notify)[0].id, invite.state.id);
+      assert.equal(
+        (
+          await admin.socket
+            .timeout(2000)
+            .emitWithAck("call:command", {
+              action: "accept",
+              id: invite.state.id,
+            })
+        ).ok,
+        false,
+      );
+      assert.equal(
+        (
+          await admin.socket
+            .timeout(2000)
+            .emitWithAck("call:command", { action: "join" })
+        ).ok,
+        false,
+      );
+      const acknowledged = await ali.socket
+        .timeout(2000)
+        .emitWithAck("call:command", { action: "accept", id: invite.state.id });
+      assert.equal(acknowledged.state.participants.length, 2);
+      assert.equal(
+        (
+          await admin.socket
+            .timeout(2000)
+            .emitWithAck("call:signal", {
+              id: invite.state.id,
+              to: ali.me.id,
+              kind: "offer",
+              value: "v=0\r\n",
+            })
+        ).ok,
+        false,
+      );
+      await ali.socket
+        .timeout(2000)
+        .emitWithAck("call:command", { action: "leave" });
       await json(
         await hadia.call("DELETE", createPath + "/" + booking.id),
         204,
@@ -374,7 +423,7 @@ test(
       tasks.push(sample.id);
       const demoBooking = await app
         .get(BookingService)
-        .save(simulatedAuth, orion.id, {
+        .save(simulatedAuth, atlas.id, {
           ...input,
           participants: [ali.me.id],
         });

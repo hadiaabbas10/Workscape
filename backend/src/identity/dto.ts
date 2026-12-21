@@ -117,7 +117,7 @@ export class UpdateProfileDto extends PartialType(ProfileFieldsDto, {
 
 export class SetSkillsDto {
   @IsArray()
-  @ArrayMaxSize(12)
+  @ArrayMaxSize(20)
   @ArrayUnique()
   @IsInt({ each: true })
   @Min(1, { each: true })

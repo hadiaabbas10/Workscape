@@ -20,6 +20,7 @@ test(
       /_test$/,
       "Use a separate migrated test database.",
     );
+    process.env.DISABLE_DEMO_AUTOMATION = "true";
     const app = await NestFactory.create(AppModule, {
       logger: false,
       abortOnError: false,

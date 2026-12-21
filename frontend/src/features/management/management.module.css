@@ -1,3 +1,27 @@
+.portal {
+  width: min(76rem, 100%);
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 3rem);
+}
+.portal h1 {
+  margin: 2rem 0 0.5rem;
+  font-family: var(--pixel-type);
+  font-size: clamp(1.4rem, 4vw, 2.2rem);
+}
+.portal .button {
+  text-decoration: none;
+}
+.portal .body {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.portal .nav {
+  margin-top: 1rem;
+  padding-inline: 0;
+}
+.portal .body {
+  padding: clamp(0.75rem, 2vw, 1.5rem);
+}
 .dialog {
   color: var(--off-white);
   background: var(--surface);

@@ -48,6 +48,8 @@ export interface Station extends Point {
     | "cafe"
     | "welcome"
     | "board"
+    | "chat"
+    | "seat"
     | "desk"
     | "memory"
     | "garden"
@@ -63,6 +65,7 @@ export class OfficeBridge {
   readonly players = new Map<number, Player>();
   readonly held = new Set<Direction>();
   private route: Point[] = [];
+  destination?: string;
   readonly beacons = new Set<number>();
   readonly bubbles = new Map<number, { text: string; until: number }>();
   private sendMove?: (direction: Point) => void;
@@ -80,6 +83,9 @@ export class OfficeBridge {
 
   setView(view: OfficeBridge["view"]) {
     this.view = view;
+  }
+  navigate(key: string) {
+    this.destination = key;
   }
   setZoom(zoom: number) {
     this.zoom = zoom;
@@ -112,14 +118,18 @@ export class OfficeBridge {
     this.route = [];
   }
   routeDirection(current: Point) {
-    while (this.route.length && Math.hypot(this.route[0].x - current.x, this.route[0].y - current.y) < 5)
+    while (
+      this.route.length &&
+      Math.hypot(this.route[0].x - current.x, this.route[0].y - current.y) < 1.25
+    )
       this.route.shift();
     const next = this.route[0];
     if (!next) return { x: 0, y: 0 };
-    return {
-      x: Math.abs(next.x - current.x) > 3 ? Math.sign(next.x - current.x) : 0,
-      y: Math.abs(next.y - current.y) > 3 ? Math.sign(next.y - current.y) : 0,
-    };
+    const dx = next.x - current.x;
+    const dy = next.y - current.y;
+    // Match the server's maximum displacement so turns do not overshoot.
+    const scale = Math.max(Math.hypot(dx, dy), 7.25);
+    return { x: dx / scale, y: dy / scale };
   }
   seat = (deskId: string, action: "sit" | "stand") => {
     if (this.live) {

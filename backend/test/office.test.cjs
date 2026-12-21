@@ -14,7 +14,7 @@ const member = {
   sessionId: "test",
 };
 
-test("office geometry stops walls and desks, derives rooms, and restricts Orion", () => {
+test("office geometry opens the studio extension and Executive HQ to employees", () => {
   const reception = map.spawn([], "employee");
   assert.equal(map.roomAt(reception), "Reception");
   assert.ok(map.canStand(reception, "employee"));
@@ -27,24 +27,12 @@ test("office geometry stops walls and desks, derives rooms, and restricts Orion"
     "horizontal wall",
   );
   assert.ok(!map.canStand({ x: 10, y: 10 }, "administrator"), "map boundary");
-  const orion = { x: 820, y: 168 };
-  assert.ok(map.canStand(orion, "administrator"));
-  assert.ok(!map.canStand(orion, "employee"));
-  assert.equal(map.roomAt(orion), "Orion meeting");
-  const blocked = map.step(
-    { x: 820, y: 197 },
-    { x: 0, y: -1 },
-    0.05,
-    "employee",
-  );
-  assert.equal(blocked.y, 197);
-  const admitted = map.step(
-    { x: 820, y: 197 },
-    { x: 0, y: -1 },
-    0.05,
-    "administrator",
-  );
-  assert.ok(admitted.y < 197);
+  const studio = { x: 820, y: 168 };
+  assert.ok(map.canStand(studio, "employee"));
+  assert.equal(map.roomAt(studio), "Collaboration studio");
+  const gate = { x: 980, y: 405 };
+  assert.equal(map.roomAt(gate), "Management HQ");
+  assert.ok(map.canStand(gate, "employee"));
 });
 
 test("movement caps elapsed time, normalizes diagonals and throttles inputs", () => {

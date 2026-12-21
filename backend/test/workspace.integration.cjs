@@ -13,6 +13,7 @@ test(
   "socket handshake, join scope, real movement, presence and revoked sessions",
   { timeout: 18000 },
   async () => {
+    process.env.DISABLE_DEMO_AUTOMATION = "true";
     const app = await NestFactory.create(AppModule, {
       logger: false,
       abortOnError: false,

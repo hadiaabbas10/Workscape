@@ -31,6 +31,7 @@ export type Task = {
   labels: string[];
 };
 export type Room = {
+  archived?: boolean;
   id: number;
   mapRoom: string;
   name: string;

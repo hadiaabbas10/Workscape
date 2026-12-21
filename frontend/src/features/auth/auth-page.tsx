@@ -39,6 +39,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
             />
             <span className={styles.monitor} />
             <span className={styles.windows} />
+            <span className={styles.cityGlow} />
           </div>
         </div>
         <section className={styles.formPosition} aria-labelledby="auth-title">

@@ -12,6 +12,7 @@ import { Role, Workspace } from "../database/entities";
 import type { AuthContext } from "../identity/session";
 import { NotificationsService } from "../collaboration/notifications.service";
 import { OfficePolicies } from "../workspace/office-policies";
+import { ARCHIVED_MEETING_ROOM } from "../workspace/office-map";
 import { PresenceService } from "../workspace/presence.service";
 import { RealtimeEvents } from "../workspace/realtime-events";
 import { Booking, BookingParticipant, MeetingRoom } from "./entities";
@@ -74,15 +75,17 @@ export class BookingService implements OnModuleInit {
     if (this.revisions.get(workspaceId) !== revision) return;
     this.policies.replaceMeetings(
       workspaceId,
-      rows.map((row) => ({
-        id: row.id,
-        workspaceId,
-        room: row.mapRoom,
-        start: row.startAt.getTime(),
-        end: row.endAt.getTime(),
-        private: row.private,
-        participantIds: row.participants,
-      })),
+      rows
+        .filter((row) => row.mapRoom !== ARCHIVED_MEETING_ROOM)
+        .map((row) => ({
+          id: row.id,
+          workspaceId,
+          room: row.mapRoom,
+          start: row.startAt.getTime(),
+          end: row.endAt.getTime(),
+          private: row.private,
+          participantIds: row.participants,
+        })),
     );
   }
 
@@ -107,16 +110,20 @@ export class BookingService implements OnModuleInit {
           const occupancy = players.filter(
             (player) => player.room === room.mapRoom,
           ).length;
+          const archived = room.mapRoom === ARCHIVED_MEETING_ROOM;
           return {
             ...room,
+            archived,
+            enabled: room.enabled && !archived,
             occupancy,
-            state: !room.enabled
-              ? "closed"
-              : occupancy
-                ? "occupied"
-                : active
-                  ? "reserved"
-                  : "available",
+            state:
+              !room.enabled || archived
+                ? "closed"
+                : occupancy
+                  ? "occupied"
+                  : active
+                    ? "reserved"
+                    : "available",
           };
         }),
       bookings: bookings.map((row) => {
@@ -129,6 +136,7 @@ export class BookingService implements OnModuleInit {
           : {
               ...row,
               title: "Private meeting",
+              agenda: "",
               participants: [],
               organizerId: null,
             };
@@ -151,20 +159,17 @@ export class BookingService implements OnModuleInit {
 
   private async validate(
     manager: EntityManager,
-    auth: AuthContext,
     room: MeetingRoom,
     organizerId: number,
     input: BookingDto,
     exclude?: number,
   ) {
+    if (room.mapRoom === ARCHIVED_MEETING_ROOM)
+      throw new ConflictException(
+        "This room is archived. Reserve Atlas instead.",
+      );
     if (!room.enabled)
       throw new ConflictException("This room is closed for booking.");
-    if (
-      room.mapRoom === "Orion meeting" &&
-      auth.role !== Role.Administrator &&
-      !auth.automated
-    )
-      throw new ForbiddenException("Only an administrator can schedule Orion.");
     const startAt = new Date(input.startAt),
       endAt = new Date(input.endAt);
     if (
@@ -184,7 +189,7 @@ export class BookingService implements OnModuleInit {
       );
     const [count] = (await manager.query(
       "SELECT count(*)::int AS count FROM workspace_memberships WHERE workspace_id=$1 AND user_id=ANY($2::int[]) AND active",
-      [auth.workspaceId, participants],
+      [room.workspaceId, participants],
     )) as { count: number }[];
     if (count.count !== participants.length)
       throw new BadRequestException(
@@ -229,14 +234,7 @@ export class BookingService implements OnModuleInit {
       if (existing?.cancelledAt)
         throw new ConflictException("This reservation was cancelled.");
       const organizerId = existing?.organizerId ?? auth.userId;
-      const slot = await this.validate(
-        manager,
-        auth,
-        room,
-        organizerId,
-        input,
-        id,
-      );
+      const slot = await this.validate(manager, room, organizerId, input, id);
       const row = await manager.save(
         manager.create(Booking, {
           id,
@@ -334,6 +332,8 @@ export class BookingService implements OnModuleInit {
   async updateRoom(auth: AuthContext, id: number, input: RoomDto) {
     const room = await this.db.transaction(async (manager) => {
       const current = await this.lockRoom(manager, auth.workspaceId, id);
+      if (current.mapRoom === ARCHIVED_MEETING_ROOM)
+        throw new ConflictException("This room is archived.");
       const rows = (await manager.query(
         `SELECT 1 FROM bookings b WHERE b.room_id=$1 AND b.end_at>now() AND b.cancelled_at IS NULL
         AND (NOT $3::boolean OR (SELECT count(*) FROM booking_participants p WHERE p.booking_id=b.id)>$2) LIMIT 1`,

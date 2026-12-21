@@ -20,8 +20,8 @@
     "next-env.d.ts",
     "src/**/*.ts",
     "src/**/*.tsx",
-    ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts"
+    ".runtime/next/types/**/*.ts",
+    ".runtime/next/dev/types/**/*.ts"
   ],
   "exclude": ["node_modules"]
 }

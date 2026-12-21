@@ -2,7 +2,7 @@
   {
     "username": "hadia",
     "name": "Hadia Abbas",
-    "skills": ["React", "Next.js"]
+    "skills": ["React", "Next.js", "NestJS", "Node.js", "PostgreSQL", "SQL", "TypeORM", "REST APIs", "HTML", "CSS", "Bootstrap", "UI/UX Design", "Project Planning"]
   },
   { "username": "ali", "name": "Ali Haider", "skills": ["PostgreSQL", "SQL"] },
   { "username": "fatima", "name": "Fatima", "skills": ["CSS", "Design"] },

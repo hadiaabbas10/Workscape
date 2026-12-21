@@ -28,9 +28,26 @@ export class DemoRoute {
   private nearest(point: Point) {
     const x = Math.floor(point.x / this.size),
       y = Math.floor(point.y / this.size);
-    return [0, -1, 1].flatMap((dy) =>
-      [0, -1, 1].map((dx) => (y + dy) * this.columns + x + dx),
-    );
+    return [-2, -1, 0, 1, 2]
+      .flatMap((dy) =>
+        [-2, -1, 0, 1, 2]
+          .filter(
+            (dx) =>
+              x + dx >= 0 &&
+              x + dx < this.columns &&
+              y + dy >= 0 &&
+              y + dy < this.rows,
+          )
+          .map((dx) => (y + dy) * this.columns + x + dx),
+      )
+      .sort((a, b) => {
+        const first = this.point(a),
+          second = this.point(b);
+        return (
+          Math.hypot(first.x - point.x, first.y - point.y) -
+          Math.hypot(second.x - point.x, second.y - point.y)
+        );
+      });
   }
   between(auth: AuthContext, from: Point, to: Point): Point[] {
     this.grid ??= Array.from({ length: this.columns * this.rows }, (_, index) =>
@@ -60,8 +77,18 @@ export class DemoRoute {
       }
     }
     if (trail[end] < 0) return [];
-    const path = [to];
+    const last = this.point(end);
+    const path =
+      this.office.canStand(to, auth.role) &&
+      this.presence.canEnter(auth, this.office.roomAt(to)) &&
+      this.office.canStand(
+        { x: (last.x + to.x) / 2, y: (last.y + to.y) / 2 },
+        auth.role,
+      )
+        ? [to]
+        : [];
     for (let i = end; i !== start; i = trail[i]) path.push(this.point(i));
+    path.push(this.point(start));
     return path.reverse();
   }
 }

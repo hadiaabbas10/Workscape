@@ -4,6 +4,7 @@ import { DataSource } from "typeorm";
 import { Role } from "../database/entities";
 import type { AuthContext } from "../identity/session";
 import { PresenceService } from "./presence.service";
+import { ARCHIVED_MEETING_ROOM } from "./office-map";
 import type { CallCommandDto, CallSignalDto } from "./calls.dto";
 
 type Peer = {
@@ -25,6 +26,7 @@ type Call = {
   invitee?: number;
   meetingId?: number;
   meetingParticipants?: number[];
+  meetingEndsAt?: number;
   invitedSocket?: string;
   expires: number;
   members: Map<number, Peer>;
@@ -37,7 +39,10 @@ export class CallsService {
   private readonly rooms = new Map<string, Call>();
   private readonly calls = new Map<string, Call>();
   private readonly bySocket = new Map<string, Call>();
-  constructor(private readonly presence: PresenceService, private readonly db: DataSource) {}
+  constructor(
+    private readonly presence: PresenceService,
+    private readonly db: DataSource,
+  ) {}
 
   async command(
     peer: Peer,
@@ -55,14 +60,19 @@ export class CallsService {
       const target = await lookup(request.userId);
       if (!target) {
         const avatar = peer.auth.demo
-          ? this.presence.live(peer.auth.workspaceId).find(
-              (player) => player.id === request.userId && player.automated,
-            )
+          ? this.presence
+              .live(peer.auth.workspaceId)
+              .find(
+                (player) => player.id === request.userId && player.automated,
+              )
           : undefined;
         if (!avatar) return fail("That coworker is offline.");
-        if ([...this.calls.values()].some((active) => active.members.has(avatar.id)))
+        if (this.occupied(peer.auth.workspaceId, avatar.id))
           return fail("That simulated coworker is already in a call.");
-        if (this.busy(peer)) return fail("You already have an active call in another tab. Return to or leave that call first.");
+        if (this.busy(peer))
+          return fail(
+            "You already have an active call in another tab. Return to or leave that call first.",
+          );
         const call = this.create(peer, "Demo coworker call");
         call.invitee = avatar.id;
         call.members.set(avatar.id, {
@@ -82,7 +92,6 @@ export class CallsService {
           sharing: false,
           avatarOnly: true,
         });
-        this.publish(call, send);
         return { ok: true, state: this.view(call) };
       }
       if (this.busy(peer) || this.busy(target))
@@ -102,78 +111,71 @@ export class CallsService {
       let location: { room: string; channel: string } | null;
       let meetingId: number | undefined;
       let meetingParticipants: number[] | undefined;
+      let meetingEndsAt: number | undefined;
       let title: string;
       if (request.meetingId) {
         const rows = (await this.db.query(
-          `SELECT b.title,b.private,r.map_room AS room,
+          `SELECT b.title,b.end_at,r.map_room AS room,
              ARRAY(SELECT user_id FROM booking_participants WHERE booking_id=b.id) AS participants
            FROM bookings b JOIN meeting_rooms r ON r.id=b.room_id
            WHERE b.id=$1 AND r.workspace_id=$2 AND b.cancelled_at IS NULL
-             AND b.start_at<=now() AND b.end_at>now()`,
-          [request.meetingId, peer.auth.workspaceId],
-        )) as { title: string; private: boolean; room: string; participants: number[] }[];
+             AND r.enabled AND r.map_room<>$3 AND b.start_at<=now() AND b.end_at>now()`,
+          [request.meetingId, peer.auth.workspaceId, ARCHIVED_MEETING_ROOM],
+        )) as {
+          title: string;
+          end_at: Date;
+          room: string;
+          participants: number[];
+        }[];
         const booked = rows[0];
         if (!booked || !booked.participants.includes(peer.auth.userId))
           return fail("You are not invited to this ongoing meeting.");
         meetingId = request.meetingId;
         meetingParticipants = booked.participants;
+        meetingEndsAt = booked.end_at.getTime();
         title = booked.title;
         location = { room: booked.room, channel: `meeting:${meetingId}` };
       } else {
         location = this.location(peer.auth);
-        if (!location) return fail("Select an ongoing meeting or enter an authorized meeting room.");
+        if (!location)
+          return fail(
+            "Select an ongoing meeting or enter an authorized meeting room.",
+          );
         title = location.room;
       }
       const key = peer.auth.workspaceId + ":" + location.channel;
       const existing = this.rooms.get(key);
       const active = this.activeFor(peer.auth.workspaceId, peer.auth.userId);
       if (active) {
+        if (active !== existing)
+          return fail("Leave your active call before joining another meeting.");
         const member = active.members.get(peer.auth.userId);
-        if (member && member.socket !== peer.socket) {
-          this.bySocket.delete(member.socket);
-          active.members.set(peer.auth.userId, peer);
-          this.bySocket.set(peer.socket, active);
-          this.publish(active, send);
-        }
+        if (member?.socket !== peer.socket)
+          return fail(
+            "This meeting is open in another tab. Leave it there first.",
+          );
         return { ok: true, state: this.view(active) };
       }
-      if (existing && !existing.members.has(peer.auth.userId) && [...existing.members.values()].filter((member) => !member.avatarOnly).length >= 4)
+      if (
+        existing &&
+        [...existing.members.values()].filter((member) => !member.avatarOnly)
+          .length >= 4
+      )
         return fail("This meeting already has four participants.");
       const call = existing ?? this.create(peer, title, location);
       call.meetingId = meetingId;
       call.meetingParticipants = meetingParticipants;
-      if (existing?.members.has(peer.auth.userId)) return { ok: true, state: this.view(call) };
-      if (!existing && meetingParticipants && peer.auth.demo) {
-        for (const avatar of this.presence.live(peer.auth.workspaceId)) {
-          if (!avatar.automated || !meetingParticipants.includes(avatar.id) || call.members.has(avatar.id)) continue;
-          if ([...this.calls.values()].some((active) => active !== call && active.members.has(avatar.id))) continue;
-          call.members.set(avatar.id, {
-            socket: `avatar:${avatar.id}`,
-            auth: {
-              workspaceId: peer.auth.workspaceId,
-              userId: avatar.id,
-              role: Role.Employee,
-              sessionId: "demo-avatar-only",
-              demo: true,
-              automated: true,
-            },
-            name: avatar.name,
-            avatar: avatar.variant,
-            mic: false,
-            camera: false,
-            sharing: false,
-            avatarOnly: true,
-          });
-        }
-      }
-      if ([...call.members.values()].filter((member) => !member.avatarOnly).length >= 4)
-        return fail("This meeting already has four participants.");
+      call.meetingEndsAt = meetingEndsAt;
       this.add(call, peer);
-      this.publish(call, send);
+      this.syncAvatars(call);
+      this.publish(call, send, peer.socket);
       return { ok: true, state: this.view(call) };
     }
     if (request.action === "start") {
-      if (this.busy(peer)) return fail("You already have an active call in another tab. Return to or leave that call first.");
+      if (this.busy(peer))
+        return fail(
+          "You already have an active call in another tab. Return to or leave that call first.",
+        );
       const call = this.create(peer, "Instant meeting");
       return { ok: true, state: this.view(call) };
     }
@@ -185,6 +187,7 @@ export class CallsService {
         call.invitee !== peer.auth.userId ||
         call.room ||
         call.members.size !== 1 ||
+        !call.invitedSocket ||
         Date.now() > call.expires
       )
         return fail("This invitation is no longer available.");
@@ -194,7 +197,7 @@ export class CallsService {
       }
       if (this.busy(peer)) return fail("Leave your current call first.");
       this.add(call, peer);
-      this.publish(call, send);
+      this.publish(call, send, peer.socket);
       return { ok: true, state: this.view(call) };
     }
     const active = call.members.get(peer.auth.userId);
@@ -214,6 +217,7 @@ export class CallsService {
       !call ||
       call.id !== input.id ||
       !remote ||
+      remote.avatarOnly ||
       remote.socket === peer.socket ||
       !this.authorized(call, peer.auth) ||
       !this.authorized(call, remote.auth)
@@ -257,6 +261,7 @@ export class CallsService {
   private authorized(call: Call, auth: AuthContext) {
     return (
       call.workspaceId === auth.workspaceId &&
+      (!call.meetingEndsAt || Date.now() < call.meetingEndsAt) &&
       (call.meetingParticipants
         ? call.meetingParticipants.includes(auth.userId)
         : !call.room || this.location(auth)?.channel === call.channel)
@@ -282,16 +287,18 @@ export class CallsService {
     return call;
   }
   private busy(peer: Peer) {
+    return Boolean(this.activeFor(peer.auth.workspaceId, peer.auth.userId));
+  }
+  private occupied(workspaceId: number, userId: number) {
     return [...this.calls.values()].some(
-      (call) =>
-        call.workspaceId === peer.auth.workspaceId &&
-        call.members.has(peer.auth.userId),
+      (call) => call.workspaceId === workspaceId && call.members.has(userId),
     );
   }
   private activeFor(workspaceId: number, userId: number) {
-    return [...this.calls.values()].find(
-      (call) => call.workspaceId === workspaceId && call.members.has(userId),
-    );
+    return [...this.calls.values()].find((call) => {
+      const member = call.members.get(userId);
+      return call.workspaceId === workspaceId && member && !member.avatarOnly;
+    });
   }
   private add(call: Call, peer: Peer) {
     call.members.set(peer.auth.userId, peer);
@@ -317,10 +324,53 @@ export class CallsService {
       ),
     };
   }
-  private publish(call: Call, send: Send) {
+  private publish(call: Call, send: Send, except?: string) {
     const state = this.view(call);
     for (const peer of call.members.values())
-      send(peer.socket, "call:state", state);
+      if (!peer.avatarOnly && peer.socket !== except)
+        send(peer.socket, "call:state", state);
+  }
+  private syncAvatars(call: Call) {
+    const humans = [...call.members.values()].filter(
+      (member) => !member.avatarOnly,
+    );
+    if (!humans.some((member) => member.auth.demo)) return false;
+    const avatars = this.presence
+      .live(call.workspaceId)
+      .filter((player) => player.automated);
+    let changed = false;
+    for (const [id, member] of call.members) {
+      if (!member.avatarOnly || avatars.some((avatar) => avatar.id === id))
+        continue;
+      call.members.delete(id);
+      changed = true;
+    }
+    for (const avatar of avatars) {
+      if (
+        !call.meetingParticipants?.includes(avatar.id) ||
+        this.occupied(call.workspaceId, avatar.id)
+      )
+        continue;
+      call.members.set(avatar.id, {
+        socket: `avatar:${avatar.id}`,
+        auth: {
+          workspaceId: call.workspaceId,
+          userId: avatar.id,
+          role: Role.Employee,
+          sessionId: "demo-avatar-only",
+          demo: true,
+          automated: true,
+        },
+        name: avatar.name,
+        avatar: avatar.variant,
+        mic: false,
+        camera: false,
+        sharing: false,
+        avatarOnly: true,
+      });
+      changed = true;
+    }
+    return changed;
   }
   leave(socket: string, send: Send) {
     const call = this.bySocket.get(socket);
@@ -328,7 +378,11 @@ export class CallsService {
     this.bySocket.delete(socket);
     for (const [id, peer] of call.members)
       if (peer.socket === socket) call.members.delete(id);
-    if (!call.room || !call.members.size || ![...call.members.values()].some((member) => !member.avatarOnly))
+    if (
+      !call.room ||
+      !call.members.size ||
+      ![...call.members.values()].some((member) => !member.avatarOnly)
+    )
       this.end(call, send, "Call ended.");
     else this.publish(call, send);
   }
@@ -343,9 +397,20 @@ export class CallsService {
     }
   }
   expire(send: Send) {
-    for (const call of this.calls.values())
-      if (!call.room && call.members.size === 1 && Date.now() > call.expires)
+    for (const call of this.calls.values()) {
+      if (call.meetingEndsAt && Date.now() >= call.meetingEndsAt)
+        this.end(call, send, "The meeting has ended.");
+      else if (
+        call.invitedSocket &&
+        call.members.size === 1 &&
+        Date.now() > call.expires
+      )
         this.end(call, send, "No answer.");
+      else if (this.syncAvatars(call)) {
+        if (!call.room) this.end(call, send, "The simulated coworker left.");
+        else this.publish(call, send);
+      }
+    }
   }
   private end(call: Call, send: Send, reason: string) {
     if (call.invitedSocket)

@@ -1,4 +1,4 @@
-import { IsIn, IsInt, IsString, Max, Matches, Min } from "class-validator";
+import { IsIn, IsInt, IsNumber, IsString, Max, Matches, Min } from "class-validator";
 
 export const Availability = [
   "available",
@@ -17,10 +17,14 @@ export class JoinWorkspaceDto {
 }
 
 export class MovementDto {
-  @IsIn([-1, 0, 1])
+  @IsNumber()
+  @Min(-1)
+  @Max(1)
   x!: number;
 
-  @IsIn([-1, 0, 1])
+  @IsNumber()
+  @Min(-1)
+  @Max(1)
   y!: number;
 }
 
@@ -43,7 +47,7 @@ export class ArcadeMoveDto {
 
 export class WorkstationSeatDto {
   @IsString()
-  @Matches(/^desk-(?:[1-9][0-9]{0,2}|executive)$/)
+  @Matches(/^(?:desk-(?:[1-9][0-9]{0,2}|executive)|seat-[1-9][0-9]{0,2})$/)
   deskId!: string;
 
   @IsIn(["sit", "stand"])

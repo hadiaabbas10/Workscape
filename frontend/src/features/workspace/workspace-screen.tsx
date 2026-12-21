@@ -87,7 +87,7 @@ export function WorkspaceScreen() {
       <main className={styles.loading}>
         <Wordmark />
         <p role={error ? "alert" : "status"}>
-          {error || "Opening the officeâ€¦"}
+          {error || "Opening the office…"}
         </p>
       </main>
     );
@@ -317,7 +317,7 @@ function Office({
       } catch {
         return {
           ok: false,
-          error: "The cafÃ© table did not respond. Try again.",
+          error: "The café table did not respond. Try again.",
         };
       }
     };
@@ -600,6 +600,11 @@ function Office({
               {label}
             </button>
           ))}
+          {account.role === "administrator" && (
+            <Link className={styles.button} href="/admin">
+              Administrator portal
+            </Link>
+          )}
         </nav>
         {section === "tasks" && (
           <section className={styles.desk} aria-label="Project board">
@@ -651,7 +656,7 @@ function Office({
                   <span className={styles.demo}>
                     Demo workspace
                     {demoStatus && !demoStatus.enabled
-                      ? " Â· Simulation paused"
+                      ? " · Simulation paused"
                       : ""}
                   </span>
                 )}
@@ -665,7 +670,7 @@ function Office({
                 {state === "connected"
                   ? "Connected"
                   : state === "connecting"
-                    ? "Connectingâ€¦"
+                    ? "Connecting…"
                     : "Disconnected"}
               </span>
               <span className={styles.activity} aria-label="My availability">
@@ -692,7 +697,7 @@ function Office({
                     className={styles.canvasNotice}
                     role={artError ? "alert" : "status"}
                   >
-                    {artError || "Loading the office mapâ€¦"}
+                    {artError || "Loading the office map…"}
                   </p>
                 )}
                 {nearby && state === "connected" && (
@@ -720,8 +725,8 @@ function Office({
               </div>
               <div className={styles.toolbar}>
                 <p className={styles.keys}>
-                  <span>Click a floor tile to walk</span> <kbd>WASD</kbd> <span>or</span> <kbd>â†‘â†“â†â†’</kbd> Move{" "}
-                  <kbd>E</kbd> Interact
+                  <span>Click a floor tile to walk</span> <kbd>WASD</kbd>{" "}
+                  <span>or</span> <kbd>↑ ↓ ← →</kbd> Move <kbd>E</kbd> Interact
                 </p>
                 <div className={styles.views} aria-label="Camera">
                   <button
@@ -818,11 +823,23 @@ function Office({
                     (person) =>
                       person.id !== account.id && person.seatId === station.key,
                   )}
-                  canUse={state === "connected" && nearby?.key === station.key}
+                  canUse={
+                    state === "connected" &&
+                    Boolean(
+                      yourself &&
+                      (yourself.seatId === station.key ||
+                        (!yourself.seatId &&
+                          Math.hypot(
+                            yourself.x - station.x,
+                            yourself.y - station.y,
+                          ) <= 36)),
+                    )
+                  }
                   seatPending={seatPending}
                   changeSeat={bridge.seat}
                   openManagement={selectManagement}
                   openMeetings={showCalls}
+                  openMessages={() => setSection("messages")}
                   requestAssistance={() => {
                     setHelpId(null);
                     setPanel("help");
@@ -854,7 +871,13 @@ function Office({
                       onDirect={bridge.direct}
                     />
                   ) : (
-                    <Rooms online={online} />
+                    <Rooms
+                      online={online}
+                      navigate={(key) => {
+                        bridge.navigate(key);
+                        setView("follow");
+                      }}
+                    />
                   )}
                 </>
               )}
@@ -966,12 +989,12 @@ function People({
                   ) : (
                     (player?.name ?? employee.displayName)
                   )}
-                  {employee.id === account.id && <small> Â· You</small>}
+                  {employee.id === account.id && <small> · You</small>}
                 </strong>
                 <p>
                   <i data-status={status} /> {statusLabels[status]}
-                  {player?.seatId && " Â· Seated"}
-                  {player && <span> Â· {player.room}</span>}
+                  {player?.seatId && " · Seated"}
+                  {player && <span> · {player.room}</span>}
                 </p>
                 {employee.simulated && (
                   <p className={styles.accountKind}>
@@ -991,27 +1014,32 @@ function People({
 }
 
 const rooms = [
-  "Reception",
-  "Central hall",
-  "Management HQ",
-  "Main workspace",
-  "Atlas meeting",
-  "Orion meeting",
-  "Focus library",
-  "Collaboration studio",
-  "CafÃ©",
+  ["Reception", "The Lobby", "reception"],
+  ["Main workspace", "The Commons", "desk-1"],
+  ["Management HQ", "Executive HQ", "hq-briefing"],
+  ["Collaboration studio", "The Studio", "board"],
+  ["Atlas meeting", "Atlas", "atlas"],
+  ["Focus library", "The Library", "focus"],
+  ["Café", "The Café", "cafe"],
 ];
-function Rooms({ online }: { online: Player[] }) {
+function Rooms({
+  online,
+  navigate,
+}: {
+  online: Player[];
+  navigate: (key: string) => void;
+}) {
   return (
     <ul className={styles.rooms}>
-      {rooms.map((room) => (
+      {rooms.map(([room, label, key]) => (
         <li key={room}>
-          <span>
-            {room}
-            {room === "Orion meeting" && (
-              <small> Â· Restricted access</small>
-            )}
-          </span>
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => navigate(key)}
+          >
+            {label}
+          </button>
           <span
             aria-label={`${online.filter((player) => player.room === room).length} present`}
           >
@@ -1037,6 +1065,7 @@ function StationPanel({
   requestAssistance,
   openManagement,
   openMeetings,
+  openMessages,
 }: {
   station: Station;
   close: () => void;
@@ -1051,6 +1080,7 @@ function StationPanel({
   requestAssistance: () => void;
   openManagement: (target: ManagementTarget) => void;
   openMeetings: () => void;
+  openMessages: () => void;
 }) {
   const executive = station.key === "desk-executive";
   const canSit =
@@ -1072,7 +1102,14 @@ function StationPanel({
           <X size={17} aria-hidden="true" />
         </button>
       </header>
-      <p>{station.detail}</p>
+      {station.detail && <p>{station.detail}</p>}
+      {(station.kind === "chat" ||
+        station.kind === "cafe" ||
+        station.kind === "board") && (
+        <button type="button" className={styles.button} onClick={openMessages}>
+          Open conversations
+        </button>
+      )}
       {station.kind === "cafe" && (
         <div className={styles.stationActions}>
           {(Object.keys(games) as Cabinet[]).map((cabinet) => (
@@ -1098,7 +1135,7 @@ function StationPanel({
           </button>
         </div>
       )}
-      {station.kind === "desk" && (
+      {(station.kind === "desk" || station.kind === "seat") && (
         <div className={styles.stationActions}>
           <button
             type="button"
@@ -1106,7 +1143,7 @@ function StationPanel({
             disabled={seatPending || !canSit || occupied}
             onClick={() => changeSeat(station.key, seated ? "stand" : "sit")}
           >
-            {seated ? "Stand up" : "Sit at workstation"}
+            {seated ? "Stand up" : "Sit here"}
           </button>
           <p role="status">
             {seated
@@ -1117,7 +1154,7 @@ function StationPanel({
                   ? "This seat is occupied."
                   : !canUse
                     ? "Move closer to use this seat."
-                    : "Seat available."}
+                    : ""}
           </p>
           {executive && isManagement(viewer.role) && (
             <>
@@ -1133,15 +1170,19 @@ function StationPanel({
               </Link>
             </>
           )}
-          {!executive && <WorkstationTasks bus={bus} userId={viewer.id} />}
-          <button
-            type="button"
-            className={styles.button}
-            onClick={() => openManagement({ tab: "tasks", mine: true })}
-          >
-            View my tasks
-          </button>
-          {!executive && (
+          {station.kind === "desk" && !executive && (
+            <WorkstationTasks bus={bus} userId={viewer.id} />
+          )}
+          {station.kind === "desk" && (
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() => openManagement({ tab: "tasks", mine: true })}
+            >
+              View my tasks
+            </button>
+          )}
+          {station.kind === "desk" && !executive && (
             <button
               type="button"
               className={styles.button}
@@ -1170,11 +1211,7 @@ function StationPanel({
               openManagement({
                 tab: "rooms",
                 room:
-                  station.key === "hq-briefing"
-                    ? undefined
-                    : station.key.startsWith("orion")
-                      ? "Orion meeting"
-                      : "Atlas meeting",
+                  station.key === "hq-briefing" ? undefined : "Atlas meeting",
               })
             }
           >
@@ -1237,8 +1274,7 @@ function WorkstationTasks({
     <p role="status">
       {work.length === 0
         ? "No open assignments."
-        : `${work.length} open Â· ${work[0].title}`}
+        : `${work.length} open · ${work[0].title}`}
     </p>
   );
 }
-

@@ -134,7 +134,7 @@ export class PresenceService {
     if (entry.player.focusing) return "focus";
     if (entry.player.room.endsWith(" meeting")) return "meeting";
     if (entry.player.room === "Café") return "break";
-    if (entry.player.seatId) return "working";
+    if (entry.player.seatId?.startsWith("desk-")) return "working";
     if (now - entry.lastActivity >= 5 * 60_000) return "away";
     return "available";
   }
@@ -267,8 +267,7 @@ export class PresenceService {
       entry.lastActivity = Date.now();
       return this.releaseSeat(auth, entry);
     }
-    if (action === "stand")
-      return { error: "You are not seated at this workstation." };
+    if (action === "stand") return { error: "You are not seated here." };
     if (deskId === EXECUTIVE_DESK && !auth.executive)
       return {
         error:
@@ -277,7 +276,7 @@ export class PresenceService {
     if (entry.player.seatId === deskId)
       return { player: entry.player, priorRoom };
     if (entry.player.seatId)
-      return { error: "Stand up before switching workstations." };
+      return { error: "Stand up before switching seats." };
 
     const seat = this.office.workstation(deskId);
     if (
@@ -289,17 +288,17 @@ export class PresenceService {
         entry.player.y - seat.station.y,
       ) > 36
     ) {
-      return { error: "Move closer to the workstation before sitting." };
+      return { error: "Move closer to the seat before sitting." };
     }
     if (
       this.live(auth.workspaceId).some((player) => player.seatId === deskId)
     ) {
-      return { error: "This workstation is occupied." };
+      return { error: "This seat is occupied." };
     }
     entry.player = {
       ...entry.player,
       ...seat.anchor,
-      direction: "up",
+      direction: seat.direction,
       moving: false,
       seatId: deskId,
     };

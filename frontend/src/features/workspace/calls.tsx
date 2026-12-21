@@ -3,14 +3,19 @@ import type { FormEvent } from "react";
 import {
   Camera,
   CameraOff,
+  CalendarDays,
+  CalendarPlus,
+  Link2,
   Maximize,
   Mic,
   MicOff,
   MonitorUp,
   PhoneOff,
+  Search,
+  Video,
 } from "lucide-react";
 import { AvatarPortrait } from "@/components/avatar-portrait";
-import { api, isManagement } from "@/lib/api";
+import { api } from "@/lib/api";
 import type { Account, Employee } from "@/lib/api";
 import { CallMedia } from "./call-media";
 import type { CallAction, CallInvite, CallState, Signal } from "./call-media";
@@ -40,14 +45,17 @@ export function Calls({
   const [streams, setStreams] = useState<Map<number, MediaStream>>(new Map());
   const [local, setLocal] = useState<MediaStream | null>(null);
   const [pending, setPending] = useState(false);
-  const [devicePending,setDevicePending]=useState(false);
+  const [devicePending, setDevicePending] = useState(false);
   const [selected, setSelected] = useState("");
-  const [prejoin, setPrejoin] = useState<{ action: string; extra: Record<string, unknown>; title: string } | null>(null);
+  const [prejoin, setPrejoin] = useState<{
+    action: string;
+    extra: Record<string, unknown>;
+    title: string;
+  } | null>(null);
   const [full, setFull] = useState(false);
   const surface = useRef<HTMLElement>(null);
   const current = useRef<CallState | undefined>(undefined);
   const mediaRef = useRef<CallMedia | null>(null);
-  const previewRef = useRef<MediaStream | null>(null);
   useEffect(() => {
     const media = new CallMedia(
       account.id,
@@ -135,23 +143,29 @@ export function Calls({
       setPending(false);
     }
   }
-  async function joinFromPrejoin(stream: MediaStream | null) {
+  async function joinFromPrejoin(
+    stream: MediaStream | null,
+    transfer: () => void,
+  ) {
     if (!prejoin) return;
     setPending(true);
     setError("");
     try {
-      const result = await send("call:command", { action: prejoin.action, ...prejoin.extra });
+      const result = await send("call:command", {
+        action: prejoin.action,
+        ...prejoin.extra,
+      });
       if (!result.ok) {
         setError(result.error ?? "The meeting could not be joined.");
         return;
       }
       if (result.state) {
+        transfer();
         current.current = result.state;
         setCall(result.state);
-        mediaRef.current?.state(result.state);
-        mediaRef.current?.attachLocal(stream);
+        mediaRef.current?.state(result.state, stream);
       }
-      previewRef.current = null;
+      if (prejoin.action === "accept") setInvite(null);
       setPrejoin(null);
       show();
     } finally {
@@ -172,11 +186,14 @@ export function Calls({
       setError("Fullscreen is unavailable in this browser.");
     }
   }
-  async function toggleDevice(kind:"mic"|"camera"|"sharing"){
+  async function toggleDevice(kind: "mic" | "camera" | "sharing") {
     setDevicePending(true);
     setError("");
-    try{await mediaRef.current?.device(kind);}
-    finally{setDevicePending(false);}
+    try {
+      await mediaRef.current?.device(kind);
+    } finally {
+      setDevicePending(false);
+    }
   }
   const own = call?.participants.find((person) => person.id === account.id);
   const waiting = Boolean(
@@ -184,18 +201,34 @@ export function Calls({
   );
   return (
     <>
-      {call && !visible && <aside className={s.incoming} aria-label="Active call">
-        <strong>{call.title}</strong>
-        <button className="btn btn-outline-light" onClick={show}>Return to call</button>
-        <button className="btn btn-danger" onClick={()=>void command("leave")}>Leave call</button>
-      </aside>}
+      {call && !visible && (
+        <aside className={s.incoming} aria-label="Active call">
+          <strong>{call.title}</strong>
+          <button className="btn btn-outline-light" onClick={show}>
+            Return to call
+          </button>
+          <button
+            className="btn btn-danger"
+            onClick={() => void command("leave")}
+          >
+            Leave call
+          </button>
+        </aside>
+      )}
       {invite && (
         <aside className={s.incoming} role="alert" aria-label="Incoming call">
           <strong>{invite.caller} is calling</strong>
           <button
             className="btn btn-warning"
             disabled={pending}
-            onClick={() => void command("accept", { id: invite.id })}
+            onClick={() => {
+              setPrejoin({
+                action: "accept",
+                extra: { id: invite.id },
+                title: `Call with ${invite.caller}`,
+              });
+              show();
+            }}
           >
             Accept call
           </button>
@@ -212,16 +245,43 @@ export function Calls({
         <section ref={surface} className={s.stage} aria-label="Meetings">
           {!call ? (
             <>
-              <h2>Meetings</h2>
-              <div className={s.lobbyActions}>
-                <button className="btn btn-warning" disabled={pending} onClick={() => setPrejoin({ action: "start", extra: {}, title: "Instant meeting" })}>Start Instant Meeting</button>
-                <button className="btn btn-outline-light" disabled={pending || !room?.endsWith(" meeting")} onClick={() => setPrejoin({ action: "join", extra: {}, title: room ?? "Meeting room" })}>Join Meeting</button>
-              </div>
-              <p className={s.note}>Start or join here from anywhere. Walking into a meeting room remains an optional spatial shortcut.</p>
-              <div className={s.lobby}>
-                <MeetingAgenda account={account} employees={employees} bus={bus} onJoin={(meeting) => setPrejoin({ action: "join", extra: { meetingId: meeting.id }, title: meeting.title })} />
-                <div>
-                  <h3>Direct call</h3>
+              <header className={s.header}>
+                <h2>Meetings</h2>
+                <CalendarDays size={18} aria-hidden="true" />
+              </header>
+              <div hidden={Boolean(prejoin)}>
+                <MeetingAgenda
+                  account={account}
+                  employees={employees}
+                  bus={bus}
+                  onStart={() =>
+                    setPrejoin({
+                      action: "start",
+                      extra: {},
+                      title: "Instant meeting",
+                    })
+                  }
+                  inAtlas={room === "Atlas meeting"}
+                  onRoomJoin={() =>
+                    setPrejoin({
+                      action: "join",
+                      extra: {},
+                      title: "Atlas meeting",
+                    })
+                  }
+                  onJoin={(meeting) =>
+                    setPrejoin({
+                      action: "join",
+                      extra: { meetingId: meeting.id },
+                      title: meeting.title,
+                    })
+                  }
+                />
+                <details
+                  className={s.direct}
+                  open={selected ? true : undefined}
+                >
+                  <summary>Direct call</summary>
                   <label>
                     Call a coworker
                     <select
@@ -245,13 +305,29 @@ export function Calls({
                   <button
                     className="btn btn-warning"
                     disabled={pending || !selected}
-                    onClick={() => setPrejoin({ action: "invite", extra: { userId: Number(selected) }, title: "Call coworker" })}
+                    onClick={() =>
+                      setPrejoin({
+                        action: "invite",
+                        extra: { userId: Number(selected) },
+                        title: "Call coworker",
+                      })
+                    }
                   >
                     Request call
                   </button>
-                </div>
+                </details>
               </div>
-              {prejoin && <Prejoin title={prejoin.title} busy={pending} onCancel={() => { previewRef.current?.getTracks().forEach((track) => track.stop()); previewRef.current = null; setLocal(null); setPrejoin(null); }} onStream={(stream) => { previewRef.current = stream; setLocal(stream); }} onJoin={(stream) => void joinFromPrejoin(stream)} />}
+              {prejoin && (
+                <Prejoin
+                  key={prejoin.title}
+                  title={prejoin.title}
+                  busy={pending}
+                  onCancel={() => setPrejoin(null)}
+                  onJoin={(stream, transfer) =>
+                    void joinFromPrejoin(stream, transfer)
+                  }
+                />
+              )}
             </>
           ) : (
             <>
@@ -325,6 +401,24 @@ export function Calls({
                   </div>
                 </div>
                 <aside className={s.chat}>
+                  <details className={s.roster} open>
+                    <summary>Participants ({call.participants.length})</summary>
+                    <ul>
+                      {call.participants.map((person) => (
+                        <li key={person.id}>
+                          <span>
+                            {person.name}
+                            {person.avatarOnly ? " · Simulated" : ""}
+                          </span>
+                          {person.mic ? (
+                            <Mic size={14} aria-label="Microphone on" />
+                          ) : (
+                            <MicOff size={14} aria-label="Muted" />
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                   <h3>Meeting chat</h3>
                   <MeetingThread
                     account={account}
@@ -354,10 +448,38 @@ export function Calls({
   );
 }
 
-type MeetingRoom = { id: number; name: string; mapRoom: string; capacity: number; state: string };
-type MeetingBooking = { id: number; roomId: number; organizerId: number; title: string; agenda: string; startAt: string; endAt: string; private: boolean; cancelledAt: string | null; participants: number[] };
+type MeetingRoom = {
+  id: number;
+  name: string;
+  mapRoom: string;
+  capacity: number;
+  state: string;
+  enabled: boolean;
+  archived?: boolean;
+};
+type MeetingBooking = {
+  id: number;
+  roomId: number;
+  organizerId: number;
+  title: string;
+  agenda: string;
+  startAt: string;
+  endAt: string;
+  private: boolean;
+  cancelledAt: string | null;
+  participants: number[];
+};
 type MeetingData = { rooms: MeetingRoom[]; bookings: MeetingBooking[] };
-type MeetingDraft = { id?: number; roomId: string; title: string; agenda: string; startAt: string; minutes: string; participants: number[]; private: boolean };
+type MeetingDraft = {
+  id?: number;
+  roomId: string;
+  title: string;
+  agenda: string;
+  startAt: string;
+  minutes: string;
+  participants: number[];
+  private: boolean;
+};
 const localDateTime = (date: Date) => {
   const shifted = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return shifted.toISOString().slice(0, 16);
@@ -368,107 +490,448 @@ function MeetingAgenda({
   employees,
   bus,
   onJoin,
+  onStart,
+  inAtlas,
+  onRoomJoin,
 }: {
   account: Account;
   employees: Employee[];
   bus: EventTarget;
   onJoin: (meeting: MeetingBooking) => void;
+  onStart: () => void;
+  inAtlas: boolean;
+  onRoomJoin: () => void;
 }) {
   const [data, setData] = useState<MeetingData>();
   const [draft, setDraft] = useState<MeetingDraft | null>(null);
   const [issue, setIssue] = useState("");
   const [saving, setSaving] = useState(false);
   const [clock, setClock] = useState(0);
-  const reload = () => api<MeetingData>("/rooms").then((next) => { setData(next); setClock(Date.now()); }).catch((error) => setIssue(error instanceof Error ? error.message : "Meetings could not load."));
+  const [view, setView] = useState<"Upcoming" | "Live" | "History">("Upcoming");
+  const [query, setQuery] = useState("");
+  const [detailId, setDetailId] = useState<number>();
+  const reload = () =>
+    api<MeetingData>("/rooms")
+      .then((next) => {
+        setData(next);
+        setClock(Date.now());
+      })
+      .catch((error) =>
+        setIssue(
+          error instanceof Error ? error.message : "Meetings could not load.",
+        ),
+      );
   useEffect(() => {
     void reload();
     const changed = () => void reload();
     bus.addEventListener("management:changed", changed);
-    return () => bus.removeEventListener("management:changed", changed);
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => {
+      bus.removeEventListener("management:changed", changed);
+      window.clearInterval(timer);
+    };
   }, [bus]);
   const now = clock;
-  const editable = (meeting: MeetingBooking) => meeting.organizerId === account.id || isManagement(account.role);
-  const roomFor = (meeting: MeetingBooking) => data?.rooms.find((room) => room.id === meeting.roomId);
-  const personName = (id: number) => employees.find((person) => person.id === id)?.displayName ?? "Coworker";
+  const editable = (meeting: MeetingBooking) =>
+    meeting.organizerId === account.id || account.role === "administrator";
+  const roomFor = (meeting: MeetingBooking) =>
+    data?.rooms.find((room) => room.id === meeting.roomId);
+  const personName = (id: number) =>
+    employees.find((person) => person.id === id)?.displayName ?? "Coworker";
   function compose(meeting?: MeetingBooking) {
-    const start = meeting ? new Date(meeting.startAt) : new Date(Date.now() + 60 * 60000);
+    const start = meeting
+      ? new Date(meeting.startAt)
+      : new Date(Date.now() + 60 * 60000);
     setIssue("");
     setDraft({
       id: meeting?.id,
-      roomId: String(meeting?.roomId ?? data?.rooms.find((item) => item.mapRoom === "Atlas meeting")?.id ?? ""),
+      roomId: String(
+        meeting?.roomId ??
+          data?.rooms.find((item) => item.enabled && !item.archived)?.id ??
+          "",
+      ),
       title: meeting?.title ?? "",
       agenda: meeting?.agenda ?? "",
       startAt: localDateTime(start),
-      minutes: String(meeting ? Math.max(15, Math.round((new Date(meeting.endAt).getTime() - new Date(meeting.startAt).getTime()) / 60000)) : 30),
-      participants: meeting?.participants.filter((id) => id !== account.id) ?? [],
+      minutes: String(
+        meeting
+          ? Math.max(
+              15,
+              Math.round(
+                (new Date(meeting.endAt).getTime() -
+                  new Date(meeting.startAt).getTime()) /
+                  60000,
+              ),
+            )
+          : 30,
+      ),
+      participants:
+        meeting?.participants.filter((id) => id !== meeting.organizerId) ?? [],
       private: meeting?.private ?? false,
     });
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft) return;
-    setSaving(true); setIssue("");
+    if (!draft.roomId || !Number.isFinite(new Date(draft.startAt).getTime())) {
+      setIssue("Select an available room and start time.");
+      return;
+    }
+    setSaving(true);
+    setIssue("");
     const start = new Date(draft.startAt);
     const body = {
       title: draft.title.trim(),
       agenda: draft.agenda.trim(),
       startAt: start.toISOString(),
-      endAt: new Date(start.getTime() + Number(draft.minutes) * 60000).toISOString(),
+      endAt: new Date(
+        start.getTime() + Number(draft.minutes) * 60000,
+      ).toISOString(),
       participants: draft.participants,
       private: draft.private,
     };
     try {
-      await api(`/rooms/${draft.roomId}/bookings${draft.id ? `/${draft.id}` : ""}`, {
-        method: draft.id ? "PATCH" : "POST",
-        body: JSON.stringify(body),
-      });
+      await api(
+        `/rooms/${draft.roomId}/bookings${draft.id ? `/${draft.id}` : ""}`,
+        {
+          method: draft.id ? "PATCH" : "POST",
+          body: JSON.stringify(body),
+        },
+      );
       setDraft(null);
+      setView("Upcoming");
       await reload();
     } catch (error) {
-      setIssue(error instanceof Error ? error.message : "The meeting could not be saved.");
-    } finally { setSaving(false); }
+      setIssue(
+        error instanceof Error
+          ? error.message
+          : "The meeting could not be saved.",
+      );
+    } finally {
+      setSaving(false);
+    }
   }
   async function cancel(meeting: MeetingBooking) {
     if (!window.confirm(`Cancel ${meeting.title}?`)) return;
-    try { await api(`/rooms/${meeting.roomId}/bookings/${meeting.id}`, { method: "DELETE" }); await reload(); }
-    catch (error) { setIssue(error instanceof Error ? error.message : "The meeting could not be cancelled."); }
+    try {
+      await api(`/rooms/${meeting.roomId}/bookings/${meeting.id}`, {
+        method: "DELETE",
+      });
+      await reload();
+    } catch (error) {
+      setIssue(
+        error instanceof Error
+          ? error.message
+          : "The meeting could not be cancelled.",
+      );
+    }
   }
-  const activeEmployees = employees.filter((person) => person.active && person.id !== account.id);
-  const visibleMeetings = (data?.bookings ?? []).filter((meeting) => !meeting.cancelledAt && (roomFor(meeting)?.mapRoom !== "Orion meeting" || isManagement(account.role)));
-  const group = (items: MeetingBooking[], title: string, joining: boolean) => <section className={s.meetingGroup} aria-label={title}>
-    <h4>{title}<span>{items.length}</span></h4>
-    {items.length ? items.map((meeting) => <article className={s.meetingRow} key={meeting.id}>
-      <div><strong>{meeting.title}</strong><p>{roomFor(meeting)?.name ?? "Meeting room"} · {new Date(meeting.startAt).toLocaleString()} · {Math.round((new Date(meeting.endAt).getTime() - new Date(meeting.startAt).getTime()) / 60000)} min</p>
-        <p>{meeting.agenda || "No agenda added."}</p>
-        <small>Invited: {meeting.participants.map(personName).join(", ") || "Organizer only"}</small>
+  const activeEmployees = employees.filter(
+    (person) => person.active && person.id !== account.id,
+  );
+  const meetings = {
+    Upcoming: [] as MeetingBooking[],
+    Live: [] as MeetingBooking[],
+    History: [] as MeetingBooking[],
+  };
+  for (const meeting of data?.bookings ?? []) {
+    const room = roomFor(meeting);
+    if (
+      query &&
+      !`${meeting.title} ${room?.name ?? ""}`
+        .toLowerCase()
+        .includes(query.trim().toLowerCase())
+    )
+      continue;
+    const category =
+      meeting.cancelledAt || room?.archived || Date.parse(meeting.endAt) <= now
+        ? "History"
+        : Date.parse(meeting.startAt) > now
+          ? "Upcoming"
+          : "Live";
+    meetings[category].push(meeting);
+  }
+  meetings.Upcoming.sort(
+    (a, b) => Date.parse(a.startAt) - Date.parse(b.startAt),
+  );
+  return (
+    <section className={s.meetings} aria-label="Meeting management">
+      <div className={s.lobbyActions}>
+        <button type="button" onClick={onStart}>
+          <Video size={21} />
+          New meeting
+        </button>
+        <button type="button" onClick={() => setView("Live")}>
+          <Link2 size={21} />
+          Join meeting
+        </button>
+        <button
+          type="button"
+          disabled={!data?.rooms.some((room) => room.enabled)}
+          onClick={() => compose()}
+        >
+          <CalendarPlus size={21} />
+          Schedule
+        </button>
       </div>
-      <div className={s.meetingActions}>
-        {joining && <button type="button" className="btn btn-warning" onClick={() => onJoin(meeting)}>Join Meeting</button>}
-        {editable(meeting) && <><button type="button" className="btn btn-outline-light" onClick={() => compose(meeting)}>Edit</button><button type="button" className="btn btn-outline-danger" onClick={() => void cancel(meeting)}>Cancel</button></>}
+      {draft && (
+        <form className={s.meetingForm} onSubmit={save}>
+          <h4>{draft.id ? "Edit meeting" : "Schedule meeting"}</h4>
+          <label>
+            Meeting title
+            <input
+              required
+              minLength={3}
+              maxLength={110}
+              value={draft.title}
+              onChange={(event) =>
+                setDraft({ ...draft, title: event.target.value })
+              }
+            />
+          </label>
+          <label>
+            Agenda
+            <textarea
+              maxLength={600}
+              value={draft.agenda}
+              onChange={(event) =>
+                setDraft({ ...draft, agenda: event.target.value })
+              }
+            />
+          </label>
+          <div className={s.deviceRows}>
+            <label>
+              Meeting room
+              <select
+                required
+                disabled={Boolean(draft.id)}
+                value={draft.roomId}
+                onChange={(event) =>
+                  setDraft({ ...draft, roomId: event.target.value })
+                }
+              >
+                {data?.rooms
+                  .filter((room) => room.enabled && !room.archived)
+                  .map((room) => (
+                    <option key={room.id} value={room.id}>
+                      {room.name} · capacity {room.capacity} · {room.state}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Start time
+              <input
+                type="datetime-local"
+                required
+                value={draft.startAt}
+                onChange={(event) =>
+                  setDraft({ ...draft, startAt: event.target.value })
+                }
+              />
+            </label>
+            <label>
+              Duration
+              <input
+                type="number"
+                min={1}
+                max={480}
+                required
+                value={draft.minutes}
+                onChange={(event) =>
+                  setDraft({ ...draft, minutes: event.target.value })
+                }
+              />
+            </label>
+          </div>
+          <fieldset className={s.invitees}>
+            <legend>Invite employees</legend>
+            {activeEmployees.map((person) => (
+              <label key={person.id}>
+                <input
+                  type="checkbox"
+                  checked={draft.participants.includes(person.id)}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      participants: event.target.checked
+                        ? [...draft.participants, person.id]
+                        : draft.participants.filter((id) => id !== person.id),
+                    })
+                  }
+                />
+                {person.displayName}
+                {person.simulated ? " · Simulated" : ""}
+              </label>
+            ))}
+          </fieldset>
+          <label className={s.private}>
+            <input
+              type="checkbox"
+              checked={draft.private}
+              onChange={(event) =>
+                setDraft({ ...draft, private: event.target.checked })
+              }
+            />
+            Private meeting
+          </label>
+          {issue && (
+            <p role="alert" className={s.error}>
+              {issue}
+            </p>
+          )}
+          <div className={s.meetingActions}>
+            <button type="submit" className="btn btn-warning" disabled={saving}>
+              {saving ? "Saving…" : "Save meeting"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline-light"
+              onClick={() => setDraft(null)}
+            >
+              Close
+            </button>
+          </div>
+        </form>
+      )}
+      {issue && !draft && (
+        <p role="alert" className={s.error}>
+          {issue}
+        </p>
+      )}
+      <div className={s.agendaBar}>
+        <nav aria-label="Meeting views">
+          {(["Upcoming", "Live", "History"] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              aria-current={view === item ? "page" : undefined}
+              onClick={() => setView(item)}
+            >
+              {item}
+              {item === "Live" && meetings.Live.length > 0
+                ? ` (${meetings.Live.length})`
+                : ""}
+            </button>
+          ))}
+        </nav>
+        <label>
+          <Search size={16} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Search meetings"
+            placeholder="Search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
       </div>
-    </article>) : <p className={s.note}>No meetings in this time range.</p>}
-  </section>;
-  return <section className={s.meetings} aria-label="Meeting management">
-    <header><div><h3>Meeting management</h3><p>Schedule, invite teammates and join an ongoing meeting from here.</p></div><button type="button" className="btn btn-outline-light" onClick={() => compose()}>Schedule Meeting</button></header>
-    {draft && <form className={s.meetingForm} onSubmit={save}>
-      <h4>{draft.id ? "Edit meeting" : "Schedule meeting"}</h4>
-      <label>Meeting title<input required minLength={3} maxLength={110} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
-      <label>Agenda<textarea maxLength={600} value={draft.agenda} onChange={(event) => setDraft({ ...draft, agenda: event.target.value })} /></label>
-      <div className={s.deviceRows}>
-        <label>Meeting room<select required value={draft.roomId} onChange={(event) => setDraft({ ...draft, roomId: event.target.value })}>{data?.rooms.filter((room) => room.mapRoom !== "Orion meeting" || isManagement(account.role)).map((room) => <option key={room.id} value={room.id}>{room.name} · capacity {room.capacity} · {room.state}</option>)}</select></label>
-        <label>Start time<input type="datetime-local" required value={draft.startAt} onChange={(event) => setDraft({ ...draft, startAt: event.target.value })} /></label>
-        <label>Duration<select value={draft.minutes} onChange={(event) => setDraft({ ...draft, minutes: event.target.value })}><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></label>
-      </div>
-      <fieldset className={s.invitees}><legend>Invite employees</legend>{activeEmployees.map((person) => <label key={person.id}><input type="checkbox" checked={draft.participants.includes(person.id)} onChange={(event) => setDraft({ ...draft, participants: event.target.checked ? [...draft.participants, person.id] : draft.participants.filter((id) => id !== person.id) })} />{person.displayName}{person.simulated ? " · Simulated" : ""}</label>)}</fieldset>
-      <label className={s.private}><input type="checkbox" checked={draft.private} onChange={(event) => setDraft({ ...draft, private: event.target.checked })} />Private meeting</label>
-      {issue && <p role="alert" className={s.error}>{issue}</p>}
-      <div className={s.meetingActions}><button type="submit" className="btn btn-warning" disabled={saving}>{saving ? "Saving…" : "Save meeting"}</button><button type="button" className="btn btn-outline-light" onClick={() => setDraft(null)}>Close</button></div>
-    </form>}
-    {issue && !draft && <p role="alert" className={s.error}>{issue}</p>}
-    {group(visibleMeetings.filter((meeting) => new Date(meeting.startAt).getTime() <= now && new Date(meeting.endAt).getTime() > now), "Ongoing Meetings", true)}
-    {group(visibleMeetings.filter((meeting) => new Date(meeting.startAt).getTime() > now), "Upcoming Meetings", false)}
-    {group(visibleMeetings.filter((meeting) => new Date(meeting.endAt).getTime() <= now), "Previous Meetings", false)}
-  </section>;
+      <section className={s.meetingGroup} aria-label={`${view} meetings`}>
+        {view === "Live" && inAtlas && (
+          <button
+            type="button"
+            className="btn btn-outline-light"
+            onClick={onRoomJoin}
+          >
+            Join Atlas room call
+          </button>
+        )}
+        {meetings[view].map((meeting) => {
+          const start = new Date(meeting.startAt);
+          const room = roomFor(meeting);
+          const expanded = detailId === meeting.id;
+          return (
+            <article className={s.meetingRow} key={meeting.id}>
+              <div className={s.dateTile}>
+                <strong>{start.getDate()}</strong>
+                <span>
+                  {start.toLocaleDateString(undefined, { month: "short" })}
+                </span>
+              </div>
+              <div className={s.meetingSummary}>
+                <strong>{meeting.title}</strong>
+                <p>
+                  {start.toLocaleTimeString(undefined, {
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}{" "}
+                  · {room?.name ?? "Meeting room"}
+                  {room?.archived ? " (archived)" : ""}
+                  {meeting.cancelledAt
+                    ? " · Cancelled"
+                    : meeting.participants.length
+                      ? ` · ${meeting.participants.length} invited`
+                      : ""}
+                </p>
+                {expanded && (
+                  <div className={s.meetingDetails}>
+                    <p>
+                      {start.toLocaleDateString()} ·{" "}
+                      {Math.round(
+                        (Date.parse(meeting.endAt) - start.getTime()) / 60000,
+                      )}{" "}
+                      min
+                    </p>
+                    {meeting.agenda && <p>{meeting.agenda}</p>}
+                    {meeting.participants.length > 0 && (
+                      <small>
+                        {meeting.participants.map(personName).join(", ")}
+                      </small>
+                    )}
+                    {editable(meeting) && view !== "History" && (
+                      <div className={s.meetingActions}>
+                        {view === "Upcoming" && room?.enabled && (
+                          <button
+                            type="button"
+                            className="btn btn-outline-light"
+                            onClick={() => compose(meeting)}
+                          >
+                            Edit
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-outline-danger"
+                          onClick={() => void cancel(meeting)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className={s.meetingActions}>
+                <button
+                  type="button"
+                  className={s.detailsButton}
+                  aria-expanded={expanded}
+                  onClick={() => setDetailId(expanded ? undefined : meeting.id)}
+                >
+                  {expanded ? "Close" : "Details"}
+                </button>
+                {view === "Live" &&
+                  meeting.participants.includes(account.id) && (
+                    <button
+                      type="button"
+                      className="btn btn-warning"
+                      onClick={() => onJoin(meeting)}
+                    >
+                      Join
+                    </button>
+                  )}
+              </div>
+            </article>
+          );
+        })}
+        {!meetings[view].length && (
+          <p className={s.note}>
+            {data ? "No meetings to show." : issue ? "" : "Loading meetings…"}
+          </p>
+        )}
+      </section>
+    </section>
+  );
 }
 
 function Prejoin({
@@ -476,16 +939,15 @@ function Prejoin({
   busy,
   onCancel,
   onJoin,
-  onStream,
 }: {
   title: string;
   busy: boolean;
   onCancel: () => void;
-  onJoin: (stream: MediaStream | null) => void;
-  onStream: (stream: MediaStream | null) => void;
+  onJoin: (stream: MediaStream | null, transfer: () => void) => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
-  const keep = useRef(false);
+  const preview = useRef<MediaStream | null>(null);
+  const generation = useRef(0);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [micOn, setMicOn] = useState(false);
@@ -494,19 +956,37 @@ function Prejoin({
   const [cameraId, setCameraId] = useState("");
   const [level, setLevel] = useState(0);
   const [problem, setProblem] = useState("");
+  const [acquiring, setAcquiring] = useState(false);
 
   useEffect(() => {
     let active = true;
-    void navigator.mediaDevices?.enumerateDevices().then((items) => {
-      if (active) setDevices(items.filter((item) => item.kind === "audioinput" || item.kind === "videoinput"));
-    }).catch(() => {});
-    return () => { active = false; if (!keep.current) stream?.getTracks().forEach((track) => track.stop()); };
-  }, [stream]);
+    const version = generation.current;
+    void navigator.mediaDevices
+      ?.enumerateDevices()
+      .then((items) => {
+        if (active)
+          setDevices(
+            items.filter(
+              (item) =>
+                item.kind === "audioinput" || item.kind === "videoinput",
+            ),
+          );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      generation.current = version + 1;
+      preview.current?.getTracks().forEach((track) => track.stop());
+      preview.current = null;
+    };
+  }, []);
   useEffect(() => {
-    onStream(stream);
     const player = video.current;
-    if (player) { player.srcObject = stream; if (stream) void player.play().catch(() => {}); }
-  }, [stream, onStream]);
+    if (player) {
+      player.srcObject = stream;
+      if (stream) void player.play().catch(() => {});
+    }
+  }, [stream]);
   useEffect(() => {
     const track = stream?.getAudioTracks()[0];
     if (!micOn || !track || !window.AudioContext) return;
@@ -520,52 +1000,188 @@ function Prejoin({
     const values = new Uint8Array(analyser.frequencyBinCount);
     const read = () => {
       analyser.getByteFrequencyData(values);
-      const average = values.reduce((sum, value) => sum + value, 0) / values.length;
+      const average =
+        values.reduce((sum, value) => sum + value, 0) / values.length;
       if (active) setLevel(Math.min(100, Math.round(average * 1.7)));
       frame = requestAnimationFrame(read);
     };
     read();
-    return () => { active = false; cancelAnimationFrame(frame); void context.close(); };
+    return () => {
+      active = false;
+      cancelAnimationFrame(frame);
+      void context.close();
+    };
   }, [micOn, stream]);
 
-  async function acquire(nextMic: boolean, nextCamera: boolean) {
+  async function acquire(
+    kind: "audio" | "video",
+    enabled: boolean,
+    deviceId: string,
+  ) {
     setProblem("");
+    setAcquiring(true);
+    const request = generation.current;
+    const previous = preview.current?.getTracks() ?? [];
     try {
-      if (!nextMic && !nextCamera) {
-        stream?.getTracks().forEach((track) => track.stop());
-        setStream(null); setMicOn(false); setCameraOn(false); setLevel(0); return;
+      let track: MediaStreamTrack | undefined;
+      if (enabled) {
+        if (!navigator.mediaDevices?.getUserMedia)
+          throw new Error(
+            "Microphone and camera access requires a supported browser on localhost or HTTPS.",
+          );
+        const capture = await navigator.mediaDevices.getUserMedia({
+          [kind]: deviceId ? { deviceId: { exact: deviceId } } : true,
+        });
+        if (request !== generation.current) {
+          capture.getTracks().forEach((item) => item.stop());
+          return;
+        }
+        [track] = capture.getTracks();
       }
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error("Microphone and camera access requires a supported browser on localhost or HTTPS.");
-      const next = await navigator.mediaDevices.getUserMedia({
-        audio: nextMic ? { ...(micId ? { deviceId: { exact: micId } } : {}) } : false,
-        video: nextCamera ? { ...(cameraId ? { deviceId: { exact: cameraId } } : {}) } : false,
-      });
-      stream?.getTracks().forEach((track) => track.stop());
-      setStream(next); setMicOn(nextMic); setCameraOn(nextCamera);
-      void navigator.mediaDevices.enumerateDevices().then(setDevices).catch(() => {});
+      previous
+        .filter((item) => item.kind === kind)
+        .forEach((item) => item.stop());
+      const tracks = previous.filter((item) => item.kind !== kind);
+      if (track) tracks.push(track);
+      const next = tracks.length ? new MediaStream(tracks) : null;
+      preview.current = next;
+      setStream(next);
+      if (kind === "audio") {
+        setMicOn(Boolean(track));
+        setLevel(0);
+      } else setCameraOn(Boolean(track));
+      void navigator.mediaDevices
+        ?.enumerateDevices()
+        .then((items) => {
+          if (request === generation.current) setDevices(items);
+        })
+        .catch(() => {});
     } catch (failure) {
-      setProblem(failure instanceof DOMException && failure.name === "NotAllowedError" ? "Permission was denied. You can retry or join with that device off." : failure instanceof Error ? failure.message : "This device could not be started.");
+      if (request === generation.current)
+        setProblem(
+          failure instanceof DOMException && failure.name === "NotAllowedError"
+            ? "Permission was denied. You can retry or join with that device off."
+            : failure instanceof Error
+              ? failure.message
+              : "This device could not be started.",
+        );
+    } finally {
+      if (request === generation.current) setAcquiring(false);
     }
   }
 
   return (
     <section className={s.prejoin} aria-label="Meeting pre-join">
-      <header><div><h3>Check your devices</h3><p>{title} · Simulated coworkers appear as labeled avatars.</p></div><button type="button" className="btn btn-outline-light" onClick={onCancel}>Cancel</button></header>
+      <header>
+        <div>
+          <h3>Check your devices</h3>
+          <p>{title}</p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-outline-light"
+          disabled={busy}
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+      </header>
       <div className={s.preview}>
-        <video ref={video} autoPlay muted playsInline aria-label="Your live camera preview" />
-        {!cameraOn && <div className={s.previewPlaceholder}><CameraOff size={30} /><strong>Your camera is off</strong></div>}
-        <span className={s.level} aria-label={`Microphone activity ${level} percent`}><i style={{ width: `${level}%` }} /></span>
+        <video
+          ref={video}
+          autoPlay
+          muted
+          playsInline
+          aria-label="Your live camera preview"
+        />
+        {!cameraOn && (
+          <div className={s.previewPlaceholder}>
+            <CameraOff size={30} />
+            <strong>Your camera is off</strong>
+          </div>
+        )}
+        <span
+          className={s.level}
+          aria-label={`Microphone activity ${level} percent`}
+        >
+          <i style={{ width: `${level}%` }} />
+        </span>
       </div>
       <div className={s.deviceRows}>
-        <label>Microphone<select aria-label="Microphone device" value={micId} onChange={(event) => setMicId(event.target.value)}><option value="">System default</option>{devices.filter((item) => item.kind === "audioinput").map((item,index) => <option key={item.deviceId} value={item.deviceId}>{item.label || `Microphone ${index + 1}`}</option>)}</select></label>
-        <label>Camera<select aria-label="Camera device" value={cameraId} onChange={(event) => setCameraId(event.target.value)}><option value="">System default</option>{devices.filter((item) => item.kind === "videoinput").map((item,index) => <option key={item.deviceId} value={item.deviceId}>{item.label || `Camera ${index + 1}`}</option>)}</select></label>
+        <label>
+          Microphone
+          <select
+            aria-label="Microphone device"
+            value={micId}
+            onChange={(event) => setMicId(event.target.value)}
+          >
+            <option value="">System default</option>
+            {devices
+              .filter((item) => item.kind === "audioinput")
+              .map((item, index) => (
+                <option key={item.deviceId} value={item.deviceId}>
+                  {item.label || `Microphone ${index + 1}`}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label>
+          Camera
+          <select
+            aria-label="Camera device"
+            value={cameraId}
+            onChange={(event) => setCameraId(event.target.value)}
+          >
+            <option value="">System default</option>
+            {devices
+              .filter((item) => item.kind === "videoinput")
+              .map((item, index) => (
+                <option key={item.deviceId} value={item.deviceId}>
+                  {item.label || `Camera ${index + 1}`}
+                </option>
+              ))}
+          </select>
+        </label>
       </div>
       <div className={s.toolbar}>
-        <button type="button" className="btn btn-outline-light" aria-pressed={micOn} onClick={() => void acquire(!micOn, cameraOn)}>{micOn ? <Mic size={17} /> : <MicOff size={17} />}{micOn ? "Mute microphone" : "Enable microphone"}</button>
-        <button type="button" className="btn btn-outline-light" aria-pressed={cameraOn} onClick={() => void acquire(micOn, !cameraOn)}>{cameraOn ? <Camera size={17} /> : <CameraOff size={17} />}{cameraOn ? "Turn camera off" : "Enable camera"}</button>
-        <button type="button" className="btn btn-warning" disabled={busy} onClick={() => { keep.current = true; onJoin(stream); }}>Join meeting</button>
+        <button
+          type="button"
+          className="btn btn-outline-light"
+          disabled={busy || acquiring}
+          aria-pressed={micOn}
+          onClick={() => void acquire("audio", !micOn, micId)}
+        >
+          {micOn ? <Mic size={17} /> : <MicOff size={17} />}
+          {micOn ? "Mute microphone" : "Enable microphone"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-outline-light"
+          disabled={busy || acquiring}
+          aria-pressed={cameraOn}
+          onClick={() => void acquire("video", !cameraOn, cameraId)}
+        >
+          {cameraOn ? <Camera size={17} /> : <CameraOff size={17} />}
+          {cameraOn ? "Turn camera off" : "Enable camera"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-warning"
+          disabled={busy || acquiring}
+          onClick={() =>
+            onJoin(preview.current, () => {
+              preview.current = null;
+            })
+          }
+        >
+          Join meeting
+        </button>
       </div>
-      {problem && <p role="alert" className={s.error}>{problem}</p>}
+      {problem && (
+        <p role="alert" className={s.error}>
+          {problem}
+        </p>
+      )}
     </section>
   );
 }

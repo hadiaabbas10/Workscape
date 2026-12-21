@@ -77,6 +77,11 @@ export function AccountPage() {
       <header className={styles.header}>
         <Wordmark />
         <div className={styles.headerActions}>
+          {account.role === "administrator" && (
+            <Link className={styles.secondaryAction} href="/admin">
+              Administrator portal
+            </Link>
+          )}
           <Link className={styles.action} href="/workspace">
             Open office
           </Link>

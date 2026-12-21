@@ -117,7 +117,8 @@ export default function OfficeCanvas({ bridge }: { bridge: OfficeBridge }) {
         this.worldHeight = map.heightInPixels;
         this.tileWidth = map.tileWidth;
         this.tileHeight = map.tileHeight;
-        this.collision = (map.getObjectLayer("Collision")?.objects ?? []) as ArtObject[];
+        this.collision = (map.getObjectLayer("Collision")?.objects ??
+          []) as ArtObject[];
         map.createLayer("Floor", tiles);
         map.createLayer("Overlays", tiles)?.setDepth(1);
         map.createLayer("Walls", tiles)?.setDepth(3);
@@ -128,6 +129,28 @@ export default function OfficeCanvas({ bridge }: { bridge: OfficeBridge }) {
         const furniture = (map.getObjectLayer("Furniture")?.objects ??
           []) as ArtObject[];
         for (const item of furniture) {
+          if (item.name === "lamp") {
+            this.add
+              .ellipse(item.x + 8, item.y - 4, 78, 43, 0xffc263, 0.09)
+              .setDepth(2);
+            this.add
+              .ellipse(item.x + 8, item.y - 4, 42, 24, 0xffc263, 0.1)
+              .setDepth(2);
+          } else if (
+            !property(item, "ground") &&
+            item.name !== "desk-chair-back"
+          ) {
+            this.add
+              .ellipse(
+                item.x + item.width / 2,
+                item.y - 3,
+                item.width * 0.85,
+                9,
+                0x171422,
+                0.34,
+              )
+              .setDepth(2);
+          }
           this.add
             .image(item.x, item.y, item.name)
             .setOrigin(0, 1)
@@ -145,12 +168,12 @@ export default function OfficeCanvas({ bridge }: { bridge: OfficeBridge }) {
         for (const item of signs) {
           this.add
             .text(item.x, item.y, item.name.toUpperCase(), {
-              fontFamily: "monospace",
-              fontSize: "10px",
+              fontFamily: "system-ui, sans-serif",
+              fontSize: "14px",
               fontStyle: "bold",
               color: "#f7e7ca",
               backgroundColor: "#252b38",
-              padding: { x: 4, y: 2 },
+              padding: { x: 6, y: 3 },
             })
             .setDepth(1000);
         }
@@ -166,8 +189,10 @@ export default function OfficeCanvas({ bridge }: { bridge: OfficeBridge }) {
           y: item.y,
         }));
         for (const station of this.stations) {
+          const seat = station.kind === "seat";
           this.add
             .rectangle(station.x, station.y, 8, 8, 0x262635)
+            .setAlpha(seat ? 0.72 : 1)
             .setData("noWalk", true)
             .setStrokeStyle(1, 0xffc263)
             .setAngle(45)
@@ -177,8 +202,19 @@ export default function OfficeCanvas({ bridge }: { bridge: OfficeBridge }) {
               Phaser.Geom.Rectangle.Contains,
             )
             .on("pointerdown", () => {
-              const near = this.findNearby();
-              if (near?.key === station.key) bridge.interact(station);
+              const player = bridge.players.get(bridge.userId);
+              if (!player || bridge.suspended || !bridge.live) return;
+              if (
+                player.seatId === station.key ||
+                (!player.seatId &&
+                  Phaser.Math.Distance.Between(
+                    player.x,
+                    player.y,
+                    station.x,
+                    station.y,
+                  ) <= 36)
+              )
+                bridge.interact(station);
               else this.walkTo(station);
             });
           this.add
@@ -217,10 +253,18 @@ export default function OfficeCanvas({ bridge }: { bridge: OfficeBridge }) {
           const station = this.findNearby();
           if (station) bridge.interact(station);
         };
-        const walkTo = (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+        const walkTo = (
+          pointer: Phaser.Input.Pointer,
+          over: Phaser.GameObjects.GameObject[],
+        ) => {
           parent?.focus({ preventScroll: true });
-          if (bridge.suspended || !bridge.live || bridge.players.get(bridge.userId)?.seatId) return;
-          if (over.some(object => object.getData("noWalk"))) return;
+          if (
+            bridge.suspended ||
+            !bridge.live ||
+            bridge.players.get(bridge.userId)?.seatId
+          )
+            return;
+          if (over.some((object) => object.getData("noWalk"))) return;
           const target = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
           const route = this.pathTo(target);
           if (route.length) bridge.setRoute(route);
@@ -273,46 +317,89 @@ export default function OfficeCanvas({ bridge }: { bridge: OfficeBridge }) {
           point.y < this.tileHeight * 3 ||
           point.x >= this.worldWidth - this.tileWidth * 2 ||
           point.y >= this.worldHeight - this.tileHeight * 3
-        ) return false;
-        return !this.collision.some(item =>
-          point.x + 5 > item.x && point.x - 5 < item.x + item.width &&
-          point.y + 5 > item.y && point.y - 5 < item.y + item.height,
+        )
+          return false;
+        return !this.collision.some(
+          (item) =>
+            point.x + 5 > item.x &&
+            point.x - 5 < item.x + item.width &&
+            point.y + 5 > item.y &&
+            point.y - 5 < item.y + item.height,
         );
       }
 
       private pathTo(target: Point) {
         const current = bridge.players.get(bridge.userId);
         if (!current) return [];
-        const columns = Math.ceil(this.worldWidth / this.tileWidth);
-        const rows = Math.ceil(this.worldHeight / this.tileHeight);
+        const step = 8;
+        const columns = Math.ceil(this.worldWidth / step);
+        const rows = Math.ceil(this.worldHeight / step);
         const key = (x: number, y: number) => `${x}:${y}`;
         const toPoint = (cell: string): Point => {
           const [x, y] = cell.split(":").map(Number);
-          return { x: x * this.tileWidth + this.tileWidth / 2, y: y * this.tileHeight + this.tileHeight / 2 };
+          return { x: x * step + step / 2, y: y * step + step / 2 };
         };
         const nearest = (origin: Point) => {
-          const cx = Phaser.Math.Clamp(Math.floor(origin.x / this.tileWidth), 0, columns - 1);
-          const cy = Phaser.Math.Clamp(Math.floor(origin.y / this.tileHeight), 0, rows - 1);
+          const cx = Phaser.Math.Clamp(
+            Math.floor(origin.x / step),
+            0,
+            columns - 1,
+          );
+          const cy = Phaser.Math.Clamp(
+            Math.floor(origin.y / step),
+            0,
+            rows - 1,
+          );
           const options: { x: number; y: number; distance: number }[] = [];
-          for (let y = cy - 3; y <= cy + 3; y++) for (let x = cx - 3; x <= cx + 3; x++) {
-            if (x < 0 || y < 0 || x >= columns || y >= rows) continue;
-            const candidate = toPoint(key(x, y));
-            if (this.canWalk(candidate)) options.push({ x, y, distance: Phaser.Math.Distance.Between(origin.x, origin.y, candidate.x, candidate.y) });
-          }
+          for (let y = cy - 3; y <= cy + 3; y++)
+            for (let x = cx - 3; x <= cx + 3; x++) {
+              if (x < 0 || y < 0 || x >= columns || y >= rows) continue;
+              const candidate = toPoint(key(x, y));
+              if (this.canWalk(candidate))
+                options.push({
+                  x,
+                  y,
+                  distance: Phaser.Math.Distance.Between(
+                    origin.x,
+                    origin.y,
+                    candidate.x,
+                    candidate.y,
+                  ),
+                });
+            }
           return options.sort((a, b) => a.distance - b.distance)[0];
         };
-        const start = nearest(current), finish = nearest(target);
+        const start = nearest(current),
+          finish = nearest(target);
         if (!start || !finish) return [];
-        const first = key(start.x, start.y), goal = key(finish.x, finish.y);
+        const first = key(start.x, start.y),
+          goal = key(finish.x, finish.y);
         const queue = [first];
         const parent = new Map<string, string | null>([[first, null]]);
-        for (let cursor = 0; cursor < queue.length && !parent.has(goal); cursor++) {
+        for (
+          let cursor = 0;
+          cursor < queue.length && !parent.has(goal);
+          cursor++
+        ) {
           const here = queue[cursor];
           const [x, y] = here.split(":").map(Number);
-          for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
-            const nextX = x + dx, nextY = y + dy;
+          for (const [dx, dy] of [
+            [0, -1],
+            [-1, 0],
+            [1, 0],
+            [0, 1],
+          ]) {
+            const nextX = x + dx,
+              nextY = y + dy;
             const next = key(nextX, nextY);
-            if (nextX >= 0 && nextY >= 0 && nextX < columns && nextY < rows && !parent.has(next) && this.canWalk(toPoint(next))) {
+            if (
+              nextX >= 0 &&
+              nextY >= 0 &&
+              nextX < columns &&
+              nextY < rows &&
+              !parent.has(next) &&
+              this.canWalk(toPoint(next))
+            ) {
               parent.set(next, here);
               queue.push(next);
             }
@@ -320,7 +407,8 @@ export default function OfficeCanvas({ bridge }: { bridge: OfficeBridge }) {
         }
         if (!parent.has(goal)) return [];
         const cells: string[] = [];
-        for (let at: string | null = goal; at && at !== first; at = parent.get(at) ?? null) cells.push(at);
+        for (let at: string | null = goal; at; at = parent.get(at) ?? null)
+          cells.push(at);
         return cells.reverse().map(toPoint);
       }
 
@@ -400,11 +488,12 @@ export default function OfficeCanvas({ bridge }: { bridge: OfficeBridge }) {
           : Phaser.Math.Linear(sprite.y, player.y, blend);
         sprite.setPosition(x, y).setDepth(y + (player.seatId ? 4 : 0));
         if (player.seatId) {
+          const frame = player.variant + (player.direction === "down" ? 12 : 0);
           if (
             sprite.texture.key !== "crew-seated" ||
-            Number(sprite.frame.name) !== player.variant
+            Number(sprite.frame.name) !== frame
           )
-            sprite.stop().setTexture("crew-seated", player.variant);
+            sprite.stop().setTexture("crew-seated", frame);
         } else {
           sprite.play(
             `${player.variant}:${player.direction}:${avatar.lastMoving && now - avatar.lastMoving < 160 ? "walk" : "idle"}`,
@@ -447,6 +536,13 @@ export default function OfficeCanvas({ bridge }: { bridge: OfficeBridge }) {
 
       update(now: number, delta: number) {
         if (!this.worldWidth) return;
+        if (bridge.destination) {
+          const station = this.stations.find(
+            (item) => item.key === bridge.destination,
+          );
+          if (station && bridge.live && !bridge.suspended) this.walkTo(station);
+          bridge.destination = undefined;
+        }
         const camera = this.cameras.main;
         const viewport = `${camera.width}:${camera.height}:${bridge.view}:${bridge.zoom}`;
         if (this.previousViewport !== viewport) {

@@ -94,14 +94,16 @@ export class AdminService {
           ],
         ),
       ),
-      rooms: meetingData.rooms.map((room) => ({
-        name: room.name,
-        occupancy: room.occupancy,
-        capacity: room.capacity,
-        reservations: meetingData.bookings.filter(
-          (booking) => booking.roomId === room.id && !booking.cancelledAt,
-        ).length,
-      })),
+      rooms: meetingData.rooms
+        .filter((room) => !room.archived)
+        .map((room) => ({
+          name: room.name,
+          occupancy: room.occupancy,
+          capacity: room.capacity,
+          reservations: meetingData.bookings.filter(
+            (booking) => booking.roomId === room.id && !booking.cancelledAt,
+          ).length,
+        })),
     };
   }
 }

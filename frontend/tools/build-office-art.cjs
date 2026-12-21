@@ -495,12 +495,11 @@ const zone = (name, x0, y0, x1, y1, floor, restricted = false) => ({
 const zones = [
   zone("Atlas meeting", 2, 3, 14, 11, meeting),
   zone("Focus library", 16, 3, 28, 11, quiet),
-  zone("Collaboration studio", 30, 3, 43, 11, blue),
-  zone("Orion meeting", 45, 3, 59, 11, meeting, true),
+  zone("Collaboration studio", 30, 3, 59, 11, blue),
   zone("Café", 2, 17, 15, 34, cafe),
   zone("Main workspace", 17, 17, 44, 34, wood),
   zone("Reception", 46, 17, 59, 34, entry),
-  zone("Management HQ", 61, 3, 73, 34, quiet, true),
+  zone("Management HQ", 61, 3, 73, 34, quiet),
 ];
 const blank = () => Array(W * H).fill(0);
 const floor = blank(),
@@ -510,6 +509,7 @@ const collisions = [],
   furnishings = [],
   stations = [],
   seats = [];
+const sharedSeats = [];
 const setTile = (target, x, y, tile) => {
   target[y * W + x] = tile;
 };
@@ -552,7 +552,7 @@ for (let y = 3; y < 35; y++) {
   wallAt(1, y, y % 7 < 4 ? windowTile : wall);
   if (y < 24 || y > 26) wallAt(60, y, y % 7 < 4 ? windowTile : wall);
   else setTile(overlays, 60, y, sill);
-  for (const x of y <= 11 ? [15, 29, 44] : y >= 17 ? [16, 45] : []) {
+  for (const x of y <= 11 ? [15, 29] : y >= 17 ? [16, 45] : []) {
     if (y !== 24 && y !== 25 && y !== 26)
       wallAt(x, y, y % 7 < 3 ? windowTile : wall);
     else setTile(overlays, x, y, sill);
@@ -571,7 +571,7 @@ for (const r of zones) {
   }
 }
 const keys = [...art.keys()];
-function place(asset, x, y, solid = true, ground = false) {
+function place(asset, x, y, solid = true, ground = false, deskSeat = false) {
   const a = art.get(asset),
     px = Math.round(x * T),
     py = Math.round(y * T);
@@ -592,6 +592,8 @@ function place(asset, x, y, solid = true, ground = false) {
       a.w - 4,
       Math.ceil(a.h * 0.51) - 2,
     );
+  if (!deskSeat && ["chair", "couch", "bench"].includes(asset))
+    sharedSeats.push({ asset, x: px, y: py, width: a.w, height: a.h });
 }
 function station(id, name, kind, x, y, detail) {
   stations.push({
@@ -659,22 +661,21 @@ station(
   6.45,
   "The collaboration studio houses the shared project board.",
 );
-place("rug-blue", 48.4, 5, false, true);
-place("meeting", 49.1, 5.35);
-for (const x of [49.5, 51.2, 52.8, 54.2]) {
-  place("chair", x, 4.4);
-  place("chair", x, 8.35);
-}
+place("rug-blue", 48.4, 4.2, false, true);
+place("couch", 48.65, 4.1);
+place("coffee-table", 49.6, 7.2);
+place("couch", 54.6, 7.9);
+place("lamp", 47.5, 4.8, false);
 place("palm", 57, 3.7);
 place("shelf", 46, 3.45);
 place("plant", 57, 9.3);
 station(
-  "orion",
-  "Orion meeting",
-  "meeting",
+  "studio-lounge",
+  "Studio lounge",
+  "chat",
   51.45,
   10.15,
-  "Administrators schedule Orion. Active reservations can grant access to invited coworkers.",
+  "Open conversations with your team.",
 );
 // Hall and café
 for (const x of [11, 26, 40]) place("rug-hall", x, 13.32, false, true);
@@ -687,14 +688,6 @@ for (const [x, y] of [
 ])
   place("plant", x, y);
 place("signpost", 47.35, 13.05, false);
-station(
-  "orion-door",
-  "Orion entrance",
-  "meeting",
-  51.3,
-  13.4,
-  "Access depends on your role or the active reservation.",
-);
 place("counter", 3.75, 18.2);
 place("shelf", 12, 17.5);
 place("plant", 2.65, 20.5);
@@ -760,7 +753,7 @@ for (const [i, x, y] of [
   place("desk-" + i, x, y);
   const chairX = Math.round(x * T) + 10;
   const chairY = Math.round((y + 2.74) * T);
-  place("chair", chairX / T, chairY / T);
+  place("chair", chairX / T, chairY / T, true, false, true);
   place("desk-chair-back", chairX / T, chairY / T, false);
   const desk =
     stations.filter((r) => r.name.startsWith("Workstation")).length + 1;
@@ -823,7 +816,7 @@ place("whiteboard", 63.6, 16.2);
 place("lamp", 71.2, 17, false);
 place("rug-desk", 66, 21.6, false, true);
 place("executive-desk", 66.4, 21.3);
-place("chair", 67.2, 24);
+place("chair", 67.2, 24, true, false, true);
 place("desk-chair-back", 67.2, 24, false);
 place("planter", 71, 22);
 place("couch", 63, 29.5);
@@ -881,9 +874,37 @@ station(
   23,
   "Find your way around, check who is online and open your workplace profile.",
 );
+for (const item of sharedSeats) {
+  const offsets = item.asset === "couch" ? [15, 32, 49] : item.asset === "bench" ? [18, 39] : [8];
+  for (const offset of offsets) {
+    const x = item.x + offset;
+    const y = item.y + item.height - (item.asset === "bench" ? 11 : 4);
+    const insideRoom = (point, region) =>
+      point.x >= region.x0 * T && point.x < (region.x1 + 1) * T &&
+      point.y >= region.y0 * T && point.y < (region.y1 + 1) * T;
+    const room = zones.find((region) => insideRoom({ x, y }, region));
+    const exits = [
+      { x, y: item.y + item.height + 7 }, { x, y: item.y - 7 },
+      { x: item.x - 7, y }, { x: item.x + item.width + 7, y },
+      { x: x - 9, y: item.y + item.height + 9 }, { x: x + 9, y: item.y + item.height + 9 },
+    ];
+    const exit = exits.find((point) => room && insideRoom(point, room) && !collisions.some((rect) =>
+      point.x + 7 > rect.x && point.x - 7 < rect.x + rect.width &&
+      point.y + 7 > rect.y && point.y - 7 < rect.y + rect.height,
+    ));
+    if (!exit) throw new Error(`No walkable exit for ${item.asset} at ${x},${y}`);
+    const id = `seat-${seats.length + 1}`;
+    station(id, {chair:"Chair", couch:"Sofa", bench:"Bench"}[item.asset], "seat", exit.x / T, exit.y / T, "");
+    seats.push({ name: id, x, y, point: true, properties: [
+      { name: "standX", type: "int", value: exit.x },
+      { name: "standY", type: "int", value: exit.y },
+      { name: "facing", type: "string", value: "down" },
+    ] });
+  }
+}
 // Non-geometry labels live in their own Tiled layer.
 const labels = zones.map((r) => ({
-  name: r.name,
+  name: ({"Reception":"The Lobby", "Main workspace":"The Commons", "Management HQ":"Executive HQ", "Collaboration studio":"The Studio", "Atlas meeting":"Atlas", "Focus library":"The Library", "Café":"The Café"})[r.name],
   x: (r.x0 + 0.65) * T,
   y: (r.y0 + 0.32) * T,
 }));
@@ -1189,7 +1210,7 @@ function avatar(frame, dir, variant) {
     }
   });
 }
-function seatedAvatar(variant) {
+function seatedAvatar(variant, faceFront = false) {
   const [shirt, dark, skin, hair] = hues[variant];
   return paint(24, 32, (a) => {
     a.rect(6, 18, 12, 10, outline);
@@ -1206,13 +1227,21 @@ function seatedAvatar(variant) {
     a.rect(9, 18, 6, 2, skin);
     outfit(a, variant, 17, true);
     hairstyle(a, variant, 5, true, false, 1);
+    if (faceFront) {
+      a.rect(8, 13, 8, 6, skin);
+      a.rect(9, 14, 1, 2, outline);
+      a.rect(14, 14, 1, 2, outline);
+      a.rect(8, 24, 4, 5, dark);
+      a.rect(13, 24, 4, 5, dark);
+    }
   });
 }
 const sprites = new Art(24 * 6, 32 * 4 * hues.length);
-const seatedSprites = new Art(24 * hues.length, 32);
+const seatedSprites = new Art(24 * hues.length, 64);
 const portraits = new Art(24 * hues.length, 32);
 for (let i = 0; i < hues.length; i++) {
   seatedSprites.paste(seatedAvatar(i), i * 24, 0);
+  seatedSprites.paste(seatedAvatar(i, true), i * 24, 32);
   portraits.paste(avatar(4, 0, i), i * 24, 0);
 }
 for (let i = 0; i < hues.length; i++)

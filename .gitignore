@@ -5,6 +5,7 @@ coverage/
 .npm-cache/
 .local-db/
 .local-tools/
+.runtime/
 *.tsbuildinfo
 next-env.d.ts
 .env

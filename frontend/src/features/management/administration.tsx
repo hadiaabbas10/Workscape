@@ -82,7 +82,7 @@ export function Administration({
   account,
   bus,
   onBookings,
-}: Context & { onBookings: () => void }) {
+}: Pick<Context, "account" | "bus"> & { onBookings: () => void }) {
   const admin = account.role === "administrator";
   const stats = useResource<Analytics>("/admin/analytics", bus, "all", 7000);
   const employees = useResource<Employee[]>("/users", bus, "employees");
@@ -247,16 +247,20 @@ export function Administration({
       {rooms.error && <p role="alert">{rooms.error}</p>}
       {admin && (
         <div className={styles.grid}>
-          {(rooms.data?.rooms ?? []).map((room) => (
-            <RoomSettings
-              key={[room.id, room.name, room.capacity, room.enabled].join(":")}
-              room={room}
-              reload={() => {
-                rooms.reload();
-                stats.reload();
-              }}
-            />
-          ))}
+          {(rooms.data?.rooms ?? [])
+            .filter((room) => !room.archived)
+            .map((room) => (
+              <RoomSettings
+                key={[room.id, room.name, room.capacity, room.enabled].join(
+                  ":",
+                )}
+                room={room}
+                reload={() => {
+                  rooms.reload();
+                  stats.reload();
+                }}
+              />
+            ))}
         </div>
       )}
       <h3>Workspace announcements</h3>

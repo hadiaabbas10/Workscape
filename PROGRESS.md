@@ -84,3 +84,27 @@ Activity precedence is Offline, Focusing, In Meeting, On Break, Working, Away an
 | Three-person WebRTC regression | Inconsistent | A previous three-session Chrome run received group audio and video. Two latest repeated group checks did not reliably receive all media after participants joined; investigate relay/network and reconnection behavior before treating group calls as stable. |
 
 The latest production build is available locally at `http://localhost:3000`. Public deployment, cross-network TURN service, secure public invitation delivery, and consistently repeatable video/group-call media remain outstanding verification work.
+
+## Development relocation · 22 December 2026
+
+- C: had approximately 0.02 GiB free and D: had 215.54 GiB free. The current sandbox denied writes to D:. The prepared PowerShell copy script passes syntax validation. Copying, installing, and running the D: project still need verification in a session with access to that drive.
+- The original `.git` had no commits. The separate Git history contains `university-submission-v1` and the local tracking ref for `origin/submission-v1` at `9ae44a8`. The copy script retains both histories and creates a development branch from the active project history.
+- Resume with demo meeting activation and device pre-join, then verify real direct and group media. Existing demo fixtures, conversations, invitations, HQ access rules, focus sessions and café games should be reused. Hosted PostgreSQL certificate configuration and cross-device HTTPS/WebSocket/TURN verification remain open.
+
+## D: recovery and Part 1 verification · 22 December 2026
+
+| Check | Status | Evidence |
+| --- | --- | --- |
+| Relocated dependencies and servers | Passed | Clean locked installs restored missing NestJS and Next.js files. Added Bootstrap's Popper peer to the frontend lockfile. Both builds and lint passed. Stopped the old Workscape listeners and three old compiler watchers, then started the frontend and API on `localhost:3000` and `localhost:3001` from D:. |
+| Existing PostgreSQL | Passed | Created `.runtime/workscape-before-1760000000008.dump` and inspected the archive with `pg_restore -l`. TypeORM applied only `DemoStarterSkills1760000000008` to the existing database inside a transaction. All nine migrations and the seed also ran in a separate test database. |
+| Demo meetings and Kanban | Passed | Hadia joined an automatically activated Atlas check-in. Simulated attendees appeared as labeled avatars, with zero WebRTC peer connections. The demo Kanban board had 23 persisted tasks across all four columns. |
+| WebRTC and persistent messaging | Passed locally | Three independently authenticated Chrome sessions each received audio and video RTP from both other peers. A direct call also delivered audio and video in both directions. A posted meeting message arrived live and reloaded after leaving and rejoining. Chrome test devices supplied media. Physical devices and cross-network TURN remain unverified. |
+| Administrator portal | Passed | Nauman opened `/admin` and viewed the employee directory. The demo roster showed him as the sole Administrator. Hadia saw the portal access error and received HTTP 403 from `/api/admin/analytics`. |
+
+## Final office and interface pass
+
+- Orion is archived. Its existing reservations are retained in PostgreSQL and shown in meeting history. The Studio now occupies the former Orion floor space, and Atlas accepts new reservations.
+- Shared chairs, sofas and benches use the same server-side occupancy checks as workstations. The Rooms list now routes avatars to room destinations.
+- Meetings has separate Upcoming, Live and History views, searchable bookings, and separate participant and chat views during calls. The existing art powers the login animation and the route loader follows actual navigation.
+- Both applications built and passed lint. All 10 backend unit tests and the isolated management integration passed. The integration verified that archived Orion rejects new reservations and Atlas serializes simultaneous requests. Existing overlapping legacy reservations were preserved.
+- The bounded Chrome smoke opened the office but timed out on the initial Executive HQ route. Waypoint movement now slows near turns. The client movement and server collision checks reached all seven room destinations, and checked the standing positions for all 52 seats. The adjusted route was verified outside Chrome.

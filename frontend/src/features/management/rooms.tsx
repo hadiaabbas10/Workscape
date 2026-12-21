@@ -71,27 +71,27 @@ export function Rooms({
         </p>
       )}
       <div className={styles.grid}>
-        {rooms.map((room) => (
-          <section className={styles.item} key={room.id}>
-            <small className={styles.state} data-state={room.state}>
-              {room.state}
-            </small>
-            <h3>{room.name}</h3>
-            <p>
-              {room.occupancy} present · Capacity {room.capacity}
-            </p>
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className={styles.button}
-                aria-pressed={Number(selected) === room.id}
-                onClick={() => setSelection(String(room.id))}
-              >
-                Schedule
-              </button>
-              {room.enabled &&
-                (room.mapRoom !== "Orion meeting" ||
-                  account.role === "administrator") && (
+        {rooms
+          .filter((room) => !room.archived)
+          .map((room) => (
+            <section className={styles.item} key={room.id}>
+              <small className={styles.state} data-state={room.state}>
+                {room.state}
+              </small>
+              <h3>{room.name}</h3>
+              <p>
+                {room.occupancy} present · Capacity {room.capacity}
+              </p>
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  className={styles.button}
+                  aria-pressed={Number(selected) === room.id}
+                  onClick={() => setSelection(String(room.id))}
+                >
+                  Schedule
+                </button>
+                {room.enabled && (
                   <button
                     type="button"
                     className={styles.primary}
@@ -100,9 +100,9 @@ export function Rooms({
                     Book {room.name}
                   </button>
                 )}
-            </div>
-          </section>
-        ))}
+              </div>
+            </section>
+          ))}
       </div>
       {form && (
         <form
@@ -207,6 +207,7 @@ export function Rooms({
                 {rooms.map((room) => (
                   <option key={room.id} value={room.id}>
                     {room.name}
+                    {room.archived ? " (archived)" : ""}
                   </option>
                 ))}
               </select>
@@ -246,15 +247,16 @@ export function Rooms({
                   )}
                   {room && manage && upcoming && (
                     <div className={styles.actions}>
-                      {new Date(booking.startAt).getTime() > now && (
-                        <button
-                          type="button"
-                          className={styles.button}
-                          onClick={() => setForm({ room, booking })}
-                        >
-                          Edit reservation
-                        </button>
-                      )}
+                      {room.enabled &&
+                        new Date(booking.startAt).getTime() > now && (
+                          <button
+                            type="button"
+                            className={styles.button}
+                            onClick={() => setForm({ room, booking })}
+                          >
+                            Edit reservation
+                          </button>
+                        )}
                       <button
                         type="button"
                         className={styles.danger}

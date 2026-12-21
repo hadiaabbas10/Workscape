@@ -10,6 +10,7 @@ import { ManagementHq1760000000004 } from "./migrations/1760000000004-Management
 import { CollaborationDesk1760000000005 } from "./migrations/1760000000005-CollaborationDesk";
 import { WorkspaceInvitations1760000000006 } from "./migrations/1760000000006-WorkspaceInvitations";
 import { MeetingAgenda1760000000007 } from "./migrations/1760000000007-MeetingAgenda";
+import { DemoStarterSkills1760000000008 } from "./migrations/1760000000008-DemoStarterSkills";
 
 export function databaseOptions(env: NodeJS.ProcessEnv): DataSourceOptions {
   const missing = ["DB_NAME", "DB_USER", "DB_PASSWORD"].filter(
@@ -45,6 +46,7 @@ export function databaseOptions(env: NodeJS.ProcessEnv): DataSourceOptions {
       CollaborationDesk1760000000005,
       WorkspaceInvitations1760000000006,
       MeetingAgenda1760000000007,
+      DemoStarterSkills1760000000008,
     ],
     synchronize: false,
     connectTimeoutMS: 5000,

@@ -56,10 +56,14 @@ export class CallMedia {
   configure(servers: RTCIceServer[]) {
     this.servers = servers;
   }
-  state(call: CallState) {
+  state(call: CallState, devices?: MediaStream | null) {
     if (this.closed.has(call.id)) return;
     if (this.call && this.call.id !== call.id) this.reset();
     this.call = call;
+    if (devices) {
+      for (const track of devices.getTracks())
+        this.useTrack(track.kind === "audio" ? "mic" : "camera", track);
+    }
     const ids = new Set(
       call.participants
         .filter((peer) => peer.id !== this.userId && !peer.avatarOnly)
@@ -84,6 +88,7 @@ export class CallMedia {
     this.early.delete(call.id);
     for (const signal of signals) this.signal(signal);
     this.render();
+    if (devices) void this.updateMedia();
   }
   reset(id?: string) {
     if (id && this.call?.id !== id) {
@@ -100,10 +105,19 @@ export class CallMedia {
     this.call = undefined;
     this.render();
   }
-  attachLocal(stream: MediaStream | null) {
-    this.audio = stream?.getAudioTracks()[0];
-    this.video = stream?.getVideoTracks()[0];
-    if (this.call) void this.updateMedia();
+  private useTrack(
+    kind: "mic" | "camera" | "sharing",
+    track: MediaStreamTrack,
+  ) {
+    const source =
+      kind === "mic" ? "audio" : kind === "camera" ? "video" : "screen";
+    this[source]?.stop();
+    this[source] = track;
+    track.onended = () => {
+      if (this[source] !== track) return;
+      this[source] = undefined;
+      void this.updateMedia();
+    };
   }
   async device(kind: "mic" | "camera" | "sharing") {
     try {
@@ -132,16 +146,7 @@ export class CallMedia {
           stream.getTracks().forEach((candidate) => candidate.stop());
           return;
         }
-        if (kind === "mic") this.audio = track;
-        if (kind === "camera") this.video = track;
-        if (kind === "sharing") this.screen = track;
-        track.onended = () => {
-          if (kind === "mic" && this.audio === track) this.audio = undefined;
-          if (kind === "camera" && this.video === track) this.video = undefined;
-          if (kind === "sharing" && this.screen === track)
-            this.screen = undefined;
-          if (this.call) void this.updateMedia();
-        };
+        this.useTrack(kind, track);
       }
       await this.updateMedia();
     } catch (problem) {
@@ -158,20 +163,38 @@ export class CallMedia {
     }
   }
   private async updateMedia() {
-    if (!this.call) return;
+    const id = this.call?.id;
+    if (!id) return;
     try {
-      for (const peer of this.peers.values()) await this.replace(peer);
+      await Promise.all(
+        [...this.peers.values()].map((peer) => {
+          const update = peer.queue.then(() => {
+            if (peer.connection.signalingState !== "closed")
+              return this.replace(peer);
+          });
+          peer.queue = update.catch(() => {});
+          return update;
+        }),
+      );
+      if (this.call?.id !== id) return;
       const response = await this.send("call:command", {
         action: "media",
-        id: this.call.id,
+        id,
         mic: Boolean(this.audio?.enabled),
         camera: Boolean(this.video),
         sharing: Boolean(this.screen),
       });
-      if(response.ok)this.render();
-      else this.report(response.error??"The call service could not update your media status.");
+      if (response.ok) this.render();
+      else
+        this.report(
+          response.error ??
+            "The call service could not update your media status.",
+        );
     } catch {
-      this.report("Media could not update. Leave and rejoin if it continues.");
+      if (this.call?.id === id)
+        this.report(
+          "Media could not update. Leave and rejoin if it continues.",
+        );
     }
   }
   private render() {

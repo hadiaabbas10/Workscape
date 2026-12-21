@@ -9,6 +9,7 @@ export interface Point {
 }
 export const MANAGEMENT_HQ = "Management HQ";
 export const EXECUTIVE_DESK = "desk-executive";
+export const ARCHIVED_MEETING_ROOM = "Orion meeting";
 interface MapObject extends Point {
   name: string;
   width: number;
@@ -63,7 +64,17 @@ export class OfficeMap {
       (property) => property.name === "standY",
     )?.value;
     if (typeof x !== "number" || typeof y !== "number") return;
-    return { anchor: { x: anchor.x, y: anchor.y }, exit: { x, y }, station };
+    const direction =
+      anchor.properties?.find((property) => property.name === "facing")
+        ?.value === "down"
+        ? "down"
+        : "up";
+    return {
+      anchor: { x: anchor.x, y: anchor.y },
+      exit: { x, y },
+      station,
+      direction,
+    } as const;
   }
 
   private layer(name: string) {
@@ -127,7 +138,8 @@ export class OfficeMap {
       (room) =>
         this.restricted(room) &&
         intersects(room) &&
-        room.name !== MANAGEMENT_HQ && role !== Role.Administrator,
+        room.name !== MANAGEMENT_HQ &&
+        role !== Role.Administrator,
     );
   }
 
@@ -153,7 +165,7 @@ export class OfficeMap {
   ): Point {
     const magnitude = Math.hypot(direction.x, direction.y);
     if (!magnitude) return point;
-    const distance = (SPEED * Math.min(seconds, 0.052)) / magnitude;
+    const distance = (SPEED * Math.min(seconds, 0.052)) / Math.max(1, magnitude);
     const next = { x: point.x + direction.x * distance, y: point.y };
     if (!this.canStand(next, role, permit)) next.x = point.x;
     next.y += direction.y * distance;

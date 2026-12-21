@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   ForbiddenException,
   Injectable,
   OnModuleDestroy,
@@ -23,7 +24,13 @@ import { RealtimeEvents } from "../workspace/realtime-events";
 import { BookingService } from "./booking.service";
 import { AdminService } from "./admin.service";
 import { TaskService } from "./task.service";
-import { Announcement, Booking, BookingParticipant, FocusSession, WorkTask } from "./entities";
+import {
+  Announcement,
+  Booking,
+  BookingParticipant,
+  FocusSession,
+  WorkTask,
+} from "./entities";
 import { DemoRoute } from "./demo-route";
 
 type Agent = {
@@ -48,7 +55,7 @@ type Scenario = {
     end: number;
     participants: number[];
   };
-  scheduleTried: boolean;
+  scheduleRetryAt?: number;
   boardReady?: boolean;
 };
 const desks: Record<string, number> = {
@@ -59,6 +66,7 @@ const desks: Record<string, number> = {
   demo_abdullah: 5,
   demo_nauman_zafar: 6,
 };
+const checkInTitle = "Simulated team check-in";
 
 @Injectable()
 export class DemoService implements OnModuleInit, OnModuleDestroy {
@@ -68,7 +76,6 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
   private lastDetails = 0;
   private readonly scenarios = new Map<number, Scenario>();
   private readonly paused = new Set<number>();
-  private readonly manual = new Set<number>();
   constructor(
     private readonly db: DataSource,
     private readonly presence: PresenceService,
@@ -193,7 +200,6 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
     }
     if (action !== "pause") {
       this.paused.delete(id);
-      this.manual.add(id);
     }
     this.send(id);
     return this.status(auth);
@@ -225,7 +231,6 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
       const humans = people.filter((player) => !player.automated);
       if (!humans.length) {
         this.paused.delete(id);
-        this.manual.delete(id);
       }
       const hadia = members.find(
         (member) => member.user.username === "demo_hadia",
@@ -237,9 +242,7 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
             expiresAt: MoreThan(new Date()),
           })
         : false;
-      const requested = this.manual.has(id)
-        ? humans.length > 0 || hadiaSignedIn
-        : hadiaSignedIn;
+      const requested = humans.length > 0 || hadiaSignedIn;
       if (this.paused.has(id) || !requested) {
         this.stop(id);
         continue;
@@ -256,12 +259,8 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
         }));
       let scene = this.scenarios.get(id);
       if (!scene) {
-        scene = { agents: [], scheduleTried: false };
+        scene = { agents: [] };
         this.scenarios.set(id, scene);
-      }
-      if (head && !scene.boardReady) {
-        await this.seedBoard(id, head.userId, members);
-        scene.boardReady = true;
       }
       const active = new Set(
         members
@@ -329,9 +328,18 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
         );
         this.events.playerChanged(result.player);
       }
-      if (!scene.scheduleTried && scene.agents.length >= 2) {
-        await this.schedule(scene, members);
-        scene.scheduleTried = Boolean(scene.meeting);
+      if (head && !scene.boardReady) {
+        await this.seedBoard(id, head.userId, members);
+        scene.boardReady = true;
+      }
+      if (
+        (!scene.meeting || scene.meeting.end <= Date.now()) &&
+        scene.agents.length >= 2 &&
+        Date.now() >= (scene.scheduleRetryAt ?? 0)
+      ) {
+        scene.scheduleRetryAt = Date.now() + 30_000;
+        if (head?.role === Role.Administrator)
+          await this.schedule(scene, members, id, head.userId);
       }
       await this.handleHelp(scene);
       for (const agent of scene.agents) await this.work(agent, scene);
@@ -394,20 +402,29 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
       }
   }
 
-  private async schedule(scene: Scenario, members: WorkspaceMembership[]) {
-    const organizer = scene.agents.find(
-      (agent) => agent.auth.role === Role.Administrator,
-    );
-    if (!organizer) return;
-    const workspace = organizer.auth.workspaceId;
+  private async schedule(
+    scene: Scenario,
+    members: WorkspaceMembership[],
+    workspace: number,
+    headId: number,
+  ) {
+    const organizer: AuthContext = {
+      workspaceId: workspace,
+      userId: headId,
+      role: Role.Administrator,
+      sessionId: "internal-demo",
+      executive: true,
+      automated: true,
+      demo: true,
+    };
     const prior = (await this.db.query(
       `SELECT b.id,b.start_at,b.end_at,r.map_room,
       ARRAY(SELECT user_id FROM booking_participants WHERE booking_id=b.id) AS participants
       FROM bookings b JOIN meeting_rooms r ON r.id=b.room_id
       WHERE r.workspace_id=$1 AND b.demo_generated AND b.cancelled_at IS NULL
-        AND b.start_at<=now() AND b.end_at>now()
-      ORDER BY b.id DESC LIMIT 1`,
-      [workspace],
+        AND b.title=$2 AND r.map_room='Atlas meeting' AND r.enabled AND b.end_at>now()
+      ORDER BY b.start_at LIMIT 1`,
+      [workspace, checkInTitle],
     )) as {
       start_at: Date;
       end_at: Date;
@@ -424,14 +441,17 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
       };
       return;
     }
-    const { rooms } = await this.rooms.list(organizer.auth);
+    const { rooms } = await this.rooms.list(organizer);
     const chosen = members.map((member) => member.userId);
     const start = Date.now() + 30_000,
       end = start + 300_000;
-    for (const room of rooms.filter((room) => room.enabled)) {
+    for (const room of rooms.filter(
+      (room) => room.enabled && room.mapRoom === "Atlas meeting",
+    )) {
       try {
-        await this.rooms.save(organizer.auth, room.id, {
-          title: "Simulated team check-in",
+        await this.rooms.save(organizer, room.id, {
+          title: checkInTitle,
+          agenda: "Share progress, blockers and the next Kanban handoff.",
           participants: chosen,
           startAt: new Date(start).toISOString(),
           endAt: new Date(end).toISOString(),
@@ -441,12 +461,14 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
           room: room.mapRoom,
           start,
           end,
-          participants: [organizer.auth.userId, ...chosen],
+          participants: chosen,
         };
         return;
       } catch (error) {
         if (!(error instanceof Error)) throw error;
-        this.log.warn(`Demo stand-up scheduling failed in ${room.name}: ${error.message}`);
+        this.log.warn(
+          `Demo stand-up scheduling failed in ${room.name}: ${error.message}`,
+        );
       }
     }
   }
@@ -723,21 +745,25 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
           },
           { key, status },
         );
-        const current = task ?? await this.db.manager.findOneBy(WorkTask, {
-          workspaceId,
-          demoKey: key,
-        });
-        const note = key === "handoff"
-          ? "Please include release blockers and the next owner."
-          : key === "rooms"
-            ? "Keep each participant list within the selected room capacity."
-            : undefined;
+        const current =
+          task ??
+          (await this.db.manager.findOneBy(WorkTask, {
+            workspaceId,
+            demoKey: key,
+          }));
+        const note =
+          key === "handoff"
+            ? "Please include release blockers and the next owner."
+            : key === "rooms"
+              ? "Keep each participant list within the selected room capacity."
+              : undefined;
         if (current && note) {
           const existing = await this.db.query(
             "SELECT 1 FROM task_comments WHERE task_id=$1 AND author_id=$2 AND body=$3 LIMIT 1",
             [current.id, headId, note],
           );
-          if (!existing.length) await this.tasks.comment(auth, current.id, note);
+          if (!existing.length)
+            await this.tasks.comment(auth, current.id, note);
         }
       }
     }
@@ -754,18 +780,38 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
     const hadia = members.find((item) => item.user.username === "demo_hadia");
     if (!hadia) return;
     const samples = [
-      { username: "demo_ali", body: "I reviewed the reporting query. The index check is ready for review." },
-      { username: "demo_fatima", body: "The onboarding checklist and form review are ready for the afternoon." },
-      { username: "demo_shahmir", body: "Reconnect coverage is in progress. I will post the edge cases before planning." },
+      {
+        username: "demo_ali",
+        body: "I reviewed the reporting query. The index check is ready for review.",
+      },
+      {
+        username: "demo_fatima",
+        body: "The onboarding checklist and form review are ready for the afternoon.",
+      },
+      {
+        username: "demo_shahmir",
+        body: "Reconnect coverage is in progress. I will post the edge cases before planning.",
+      },
     ];
     for (const sample of samples) {
-      const author = members.find((item) => item.user.username === sample.username);
+      const author = members.find(
+        (item) => item.user.username === sample.username,
+      );
       if (!author) continue;
       const conversationId = await this.chat.directIn(
-        this.db.manager, workspaceId, hadia.userId, author.userId,
+        this.db.manager,
+        workspaceId,
+        hadia.userId,
+        author.userId,
       );
       const marker = `[Demo history · ${sample.username}]`;
-      if (await this.db.manager.existsBy(Message, { conversationId, body: marker })) continue;
+      if (
+        await this.db.manager.existsBy(Message, {
+          conversationId,
+          body: marker,
+        })
+      )
+        continue;
       const auth: AuthContext = {
         workspaceId,
         userId: author.userId,
@@ -785,11 +831,14 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
 
   private async seedAnnouncements(auth: AuthContext) {
     const title = "Welcome to the Workscape release room";
-    if (await this.db.manager.existsBy(Announcement, {
-      workspaceId: auth.workspaceId,
-      authorId: auth.userId,
-      title,
-    })) return;
+    if (
+      await this.db.manager.existsBy(Announcement, {
+        workspaceId: auth.workspaceId,
+        authorId: auth.userId,
+        title,
+      })
+    )
+      return;
     await this.admin.announce(auth, {
       title,
       body: "This week we are finishing the registration flow, meeting schedule, collaboration checks and demo rehearsal. Share blockers in the workspace conversation and keep task updates current.",
@@ -802,40 +851,73 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
   ) {
     const { rooms } = await this.rooms.list(auth);
     const atlas = rooms.find((room) => room.mapRoom === "Atlas meeting");
-    const orion = rooms.find((room) => room.mapRoom === "Orion meeting");
     const participants = members.map((member) => member.userId);
-    if (!atlas || !orion || participants.length < 2) return;
+    if (!atlas?.enabled || participants.length < 2) return;
     const now = Date.now();
     const samples = [
-      { roomId: atlas.id, title: "Previous release retrospective", start: now - 4 * 86400000, end: now - 4 * 86400000 + 45 * 60000 },
-      { roomId: atlas.id, title: "Daily team stand-up", start: now - 5 * 60000, end: now + 25 * 60000 },
-      { roomId: orion.id, title: "Sprint planning", start: now + 90 * 60000, end: now + 150 * 60000 },
-      { roomId: atlas.id, title: "Registration and API review", start: now + 24 * 3600000, end: now + 25 * 3600000 },
+      {
+        roomId: atlas.id,
+        title: "Previous release retrospective",
+        start: now - 4 * 86400000,
+        end: now - 4 * 86400000 + 45 * 60000,
+      },
+      {
+        roomId: atlas.id,
+        title: "Sprint planning",
+        start: now + 90 * 60000,
+        end: now + 150 * 60000,
+      },
+      {
+        roomId: atlas.id,
+        title: "Registration and API review",
+        start: now + 24 * 3600000,
+        end: now + 25 * 3600000,
+      },
     ];
     const notifications: number[] = [];
     for (const sample of samples) {
       const exists = await this.db.manager.existsBy(Booking, {
-        roomId: sample.roomId,
         organizerId: auth.userId,
         title: sample.title,
         demoGenerated: true,
       });
       if (exists) continue;
+      if (sample.start > now) {
+        try {
+          await this.rooms.save(auth, atlas.id, {
+            title: sample.title,
+            agenda: "Review progress, owners and release checkpoints.",
+            startAt: new Date(sample.start).toISOString(),
+            endAt: new Date(sample.end).toISOString(),
+            participants,
+            private: false,
+          });
+        } catch (error) {
+          if (!(error instanceof ConflictException)) throw error;
+        }
+        continue;
+      }
       await this.db.transaction(async (manager) => {
-        const booking = await manager.save(manager.create(Booking, {
-          roomId: sample.roomId,
-          organizerId: auth.userId,
-          title: sample.title,
-          agenda: sample.title === "Sprint planning"
-            ? "Review release risks, owners, dependencies and the next delivery checkpoints."
-            : "Share progress, blockers and follow-up owners.",
-          private: false,
-          cancelledAt: null,
-          demoGenerated: true,
-          startAt: new Date(sample.start),
-          endAt: new Date(sample.end),
-        }));
-        await manager.insert(BookingParticipant, participants.map((userId) => ({ bookingId: booking.id, userId })));
+        const booking = await manager.save(
+          manager.create(Booking, {
+            roomId: sample.roomId,
+            organizerId: auth.userId,
+            title: sample.title,
+            agenda:
+              sample.title === "Sprint planning"
+                ? "Review release risks, owners, dependencies and the next delivery checkpoints."
+                : "Share progress, blockers and follow-up owners.",
+            private: false,
+            cancelledAt: null,
+            demoGenerated: true,
+            startAt: new Date(sample.start),
+            endAt: new Date(sample.end),
+          }),
+        );
+        await manager.insert(
+          BookingParticipant,
+          participants.map((userId) => ({ bookingId: booking.id, userId })),
+        );
         await this.notifications.recordManagement(
           manager,
           auth.workspaceId,
@@ -851,32 +933,38 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
     this.notifications.changed(auth.workspaceId, [...new Set(notifications)]);
   }
 
-  private async seedFocus(
-    workspaceId: number,
-    members: WorkspaceMembership[],
-  ) {
-    const hadia = members.find((member) => member.user.username === "demo_hadia");
+  private async seedFocus(workspaceId: number, members: WorkspaceMembership[]) {
+    const hadia = members.find(
+      (member) => member.user.username === "demo_hadia",
+    );
     const task = await this.db.manager.findOneBy(WorkTask, {
       workspaceId,
       demoKey: "handoff",
     });
-    if (!hadia || !task || await this.db.manager.existsBy(FocusSession, {
-      workspaceId,
-      userId: hadia.userId,
-      taskId: task.id,
-      status: "completed",
-    })) return;
+    if (
+      !hadia ||
+      !task ||
+      (await this.db.manager.existsBy(FocusSession, {
+        workspaceId,
+        userId: hadia.userId,
+        taskId: task.id,
+        status: "completed",
+      }))
+    )
+      return;
     const finishedAt = new Date(Date.now() - 2 * 3600000);
-    await this.db.manager.save(this.db.manager.create(FocusSession, {
-      workspaceId,
-      userId: hadia.userId,
-      taskId: task.id,
-      durationMs: 25 * 60000,
-      remainingMs: 0,
-      status: "completed",
-      endsAt: null,
-      finishedAt,
-    }));
+    await this.db.manager.save(
+      this.db.manager.create(FocusSession, {
+        workspaceId,
+        userId: hadia.userId,
+        taskId: task.id,
+        durationMs: 25 * 60000,
+        remainingMs: 0,
+        status: "completed",
+        endsAt: null,
+        finishedAt,
+      }),
+    );
   }
 
   private async workExecutive(
@@ -894,7 +982,8 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
       if (!agent.idleUntil) {
         const tour = agent.tourIndex % 3;
         const employees = (await this.members(agent.auth.workspaceId)).filter(
-          (member) => member.user.username !== agent.username &&
+          (member) =>
+            member.user.username !== agent.username &&
             member.role === Role.Employee,
         );
         const recipient = employees[tour];

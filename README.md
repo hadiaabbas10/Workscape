@@ -178,6 +178,26 @@ npm.cmd run dev
 
 Open [http://localhost:3000](http://localhost:3000). Choose **Workscape Demo**, enter `demo_hadia` and the password you set locally, then open the office. For administrative workflows use `demo_nauman_zafar` in the same demo workspace. For two real browser sessions, sign in separately as another seeded employee, such as `demo_ali`. University demo access is gated to non-production environments.
 
+With an existing database, take a PostgreSQL backup and run `npm.cmd run migration:show` from `backend` before migrating. A relocation does not require running the seed again. For a local production build, run `npm.cmd run build` and then `npm.cmd start` in each application directory.
+
+To keep local temporary files and npm cache on the project drive, run this in each PowerShell terminal from the repository root before changing directories or opening a browser test runner.
+
+```powershell
+$runtime = Join-Path (Get-Location).Path '.runtime'
+New-Item -ItemType Directory -Force (Join-Path $runtime 'tmp') | Out-Null
+$env:TEMP = Join-Path $runtime 'tmp'
+$env:TMP = $env:TEMP
+$env:npm_config_cache = Join-Path $runtime 'npm-cache'
+$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $runtime 'browsers'
+$env:NEXT_TELEMETRY_DISABLED = '1'
+```
+
+Next.js stores its build output and cache in `frontend/.runtime/next`. Browser tests can put profiles, downloads and screenshots in the repository’s `.runtime` directory. Git ignores both runtime directories.
+
+In Workscape Demo, open **Meetings** and join the simulated team check-in once it moves from Upcoming to Ongoing. The browser pre-join shows your camera preview and microphone meter. Simulated attendees appear as labeled avatars. Use **Administrator portal** from the office or account page to reach Nauman’s dedicated management page.
+
+The office **Rooms** list routes your avatar to each room. Use **Sit here** at a seat marker and **Stand up** to resume movement. Atlas accepts new reservations. Orion’s reservations remain available under **Meetings → History**.
+
 ## Repository layout
 
 ```text
